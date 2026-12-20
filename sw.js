@@ -1,7 +1,8 @@
 /* Gefahren-Feldbuch · Service Worker */
-const VERSION = 'v1.9.0';
+const VERSION = 'v1.10.0';
 const CORE = 'gf-core-' + VERSION;
-const TILES = 'gf-tiles-' + VERSION;
+// Fester Name: offline gesicherte Karten sollen ein App-Update überstehen
+const TILES = 'gf-tiles-v1.9.0';
 const TILE_CAP = 1600;
 
 const SHELL = [
@@ -21,6 +22,7 @@ const SHELL = [
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/icon-maskable-512.png',
+  './icons/apple-touch-icon.png',
 ];
 
 const TILE_HOSTS = ['tile.opentopomap.org', 'server.arcgisonline.com', 'tile.openstreetmap.org', 'wmts.geo.admin.ch', 'geoservices2.civis.bz.it'];
