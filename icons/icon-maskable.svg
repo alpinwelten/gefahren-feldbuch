@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFD033"/><stop offset="1" stop-color="#FFB000"/></linearGradient></defs>
-  <rect width="512" height="512" fill="url(#g)"/>
-  <!-- Warndreieck mit Berg, innerhalb der maskable-Sicherheitszone (80 %) -->
-  <g transform="translate(0 10)">
-    <path d="M256 92 404 364H108Z" fill="none" stroke="#17212B" stroke-width="30" stroke-linejoin="round"/>
-    <path d="M150 356 236 206 276 270 300 236 362 356Z" fill="#17212B"/>
-  </g>
-</svg>

@@ -1,9 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#FFD033"/><stop offset="1" stop-color="#FFB000"/></linearGradient></defs>
-  <rect width="512" height="512" rx="104" fill="url(#g)"/>
-  <!-- Warndreieck mit Berg, innerhalb der maskable-Sicherheitszone (80 %) -->
-  <g transform="translate(0 10)">
-    <path d="M256 92 404 364H108Z" fill="none" stroke="#17212B" stroke-width="30" stroke-linejoin="round"/>
-    <path d="M150 356 236 206 276 270 300 236 362 356Z" fill="#17212B"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect x="-128" y="-128" width="768" height="768" fill="#56713F"/><rect x="104" y="50" width="344" height="412" rx="28" fill="#FFC53D"/><circle cx="142" cy="112" r="19" fill="#1B2B2C"/><path d="M74 112 H142" stroke="#FBF3E6" stroke-width="22" stroke-linecap="round"/><circle cx="142" cy="184" r="19" fill="#1B2B2C"/><path d="M74 184 H142" stroke="#FBF3E6" stroke-width="22" stroke-linecap="round"/><circle cx="142" cy="256" r="19" fill="#1B2B2C"/><path d="M74 256 H142" stroke="#FBF3E6" stroke-width="22" stroke-linecap="round"/><circle cx="142" cy="328" r="19" fill="#1B2B2C"/><path d="M74 328 H142" stroke="#FBF3E6" stroke-width="22" stroke-linecap="round"/><circle cx="142" cy="400" r="19" fill="#1B2B2C"/><path d="M74 400 H142" stroke="#FBF3E6" stroke-width="22" stroke-linecap="round"/><path d="M304 168 L399 333 H209 Z" fill="#1B2B2C" stroke="#1B2B2C" stroke-width="34" stroke-linejoin="round"/><path d="M304 213 V267" stroke="#FFC53D" stroke-width="29" stroke-linecap="round"/><circle cx="304" cy="315" r="17" fill="#FFC53D"/></svg>
