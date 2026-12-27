@@ -166,6 +166,24 @@ try {
     return { hand, zurueck, imp: JSON.stringify(imp.auto.hand), speicherbar };`);
   check('Handwert gelöscht: wieder automatisch', hw.hand.join() === '100,-7,8' && hw.zurueck.join() === '1.5,1,live', JSON.stringify(hw));
   check('Import: Handmarke bleibt, ungültiges Datum sperrt das Speichern nicht', hw.imp === '{"temp":true}' && hw.speicherbar, hw.imp);
+  const ed = await js(`const echt = window.fetch; let halt = null; window.fetch = async u => { if (halt) await halt; const j = /flood/.test(u) ? { daily: { river_discharge: [1.5] } } : /ratings/.test(u) ? { maxDangerRatings: { 'DE-BY-12': 3 } } : { elevation: 900, current: { temperature_2m: 1, wind_speed_10m: 8 } };
+      return /flood|forecast|ratings/.test(u) ? { ok: true, status: 200, json: async () => j } : echt(u); };
+    const pause = ms => new Promise(r => setTimeout(r, ms)), feld = k => document.querySelector('#autoEditor [data-' + (k === 'avy' ? 'avy' : 'k=' + k) + ']');
+    const ruhe = async () => { for (let i = 0; i < 60; i++) { await pause(50); if (!['ele', 'wx', 'riv', 'avy'].some(g => draft.auto[g + 'Status'] === 'pending')) return; } };
+    const setze = (k, v) => { const f = feld(k); f.value = v; f.dispatchEvent(new Event('change')); };
+    newDraft(); loadFormFromDraft(); setLocation(47.41, 10.28, null, 'Karte', true); await ruhe(); $('btnAutoEdit').click(); const auto = [draft.auto.river, draft.auto.temp, draft.auto.avyLevel].join();
+    setze('river', ''); setze('temp', ''); setze('avy', ''); await ruhe(); await enrichDraft(); const leer = [draft.auto.river, draft.auto.temp, draft.auto.avyLevel, draft.auto.wind].join();
+    setze('wind', '50'); setze('wind', ''); await ruhe(); const rest = [draft.auto.temp, draft.auto.wind].join();
+    setze('avy', '5'); setze('avy', ''); await ruhe(); const stufe = draft.auto.avyLevel;
+    setze('ele', '1'); let los; halt = new Promise(f => { los = f; }); setze('ele', ''); const f = feld('river'); f.focus(); f.value = '12'; los(); await ruhe(); await pause(50);
+    const tippen = [document.activeElement === feld('river'), feld('river').value, feld('ele').value].join(); f.dispatchEvent(new Event('change')); const danach = draft.auto.river;
+    window.fetch = echt; newDraft(); loadFormFromDraft(); return { auto, leer, rest, stufe, tippen, danach };`);
+  check('Automatischer Wert gelöscht: bleibt leer, auch nach erneutem Laden', ed.auto === '1.5,1,3' && ed.leer === ',,,8' && ed.rest === ',8' && ed.stufe === 3, JSON.stringify(ed));
+  check('Nachladen löscht nicht, was gerade getippt wird', ed.tippen === 'true,12,900' && ed.danach === 12, JSON.stringify(ed));
+  const od = await js(`const alt = dbPut, da = []; dbPut = async e => { da.push(e); }; const auto = { lat: 47.4, lon: 10.3, wxStatus: 'manual', hand: { temp: true }, temp: -7, rivStatus: 'failed', avyStatus: 'pending', eleStatus: 'idle' };
+    try { await importJson(new File([JSON.stringify([{ id: 'ohne', hazard: 'lawinen', createdAt: 'quatsch', auto }, { id: 'mit', hazard: 'lawinen', createdAt: '2026-12-01T08:00:00.000Z', auto }])], 'b.json')); } finally { dbPut = alt; }
+    const offen = e => wxOffen(e.auto) || ['wx', 'riv', 'avy', 'ele'].some(g => ['pending', 'failed'].includes(e.auto[g + 'Status'])); return { ohne: offen(da[0]), mit: offen(da[1]), temp: da[0].auto.temp, text: $('toast').textContent };`);
+  check('Import ohne lesbares Datum: nichts wird nachgeladen, Meldung nennt es', !od.ohne && od.mit && od.temp === -7 && /1 ohne lesbares Datum/.test(od.text), JSON.stringify(od));
   const hg = await js(`const echt = window.fetch; let haengt = true, los; const warte = new Promise(f => { los = f; });
     window.fetch = async u => { const alt = haengt; if (alt) await warte; const j = /flood/.test(u) ? { daily: { river_discharge: [alt ? 9 : 1.5] } } : { elevation: alt ? 100 : 900, current: { temperature_2m: alt ? 20 : 1 } };
       return /flood|forecast/.test(u) ? { ok: true, status: 200, json: async () => j } : { ok: false, status: 404, json: async () => ({}) }; };

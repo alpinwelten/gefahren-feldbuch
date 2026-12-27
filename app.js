@@ -706,13 +706,24 @@ function ensureMarker(lat, lon) {
 function renderAutoEditor() {
   const box = $('autoEditor'); if (!box) return;
   const a = draft.auto;
+  // Gleicher Entwurf: nur Werte nachziehen. Ein Neubau würde beim Nachladen löschen, was gerade getippt wird.
+  if (box._auto === a) {
+    box.querySelectorAll('input[data-k]').forEach(inp => {
+      if (inp === document.activeElement && (inp.value !== inp.defaultValue || inp.validity.badInput)) return;
+      inp.value = inp.defaultValue = a[inp.dataset.k] != null ? a[inp.dataset.k] : '';
+    });
+    box.querySelector('select[data-avy]').value = a.avyLevel || '';
+    return;
+  }
+  box._auto = a;
   let html = EDIT_FIELDS.map(f => `<label><span>${f.label}</span><input type="number" inputmode="decimal" step="any" data-k="${f.k}" value="${a[f.k] != null ? a[f.k] : ''}"></label>`).join('');
   html += `<label><span>Lawinenstufe</span><select data-avy><option value="">– (keine)</option>${[1,2,3,4,5].map(n => `<option value="${n}"${a.avyLevel === n ? ' selected' : ''}>${n} – ${AVY_LABEL[n]}</option>`).join('')}</select></label>`;
-  html += `<p class="note">Manuell geänderte Werte werden mit Quelle „manuell" gespeichert und beim Nachladen nicht überschrieben.</p>`;
+  html += `<p class="note">Manuell geänderte Werte werden mit Quelle „manuell" gespeichert und beim Nachladen nicht überschrieben. Eigenen Wert löschen: wieder automatisch. Automatischen Wert löschen: bleibt leer.</p>`;
   box.innerHTML = html;
   box.querySelectorAll('input[data-k]').forEach(inp => inp.onchange = () => {
     const f = EDIT_FIELDS.find(x => x.k === inp.dataset.k);
-    const leer = inp.value === '';
+    const leer = inp.value === '', warHand = f.st === 'wxStatus' ? vonHand(a, f.k) : a[f.st] === 'manual';
+    const zurueck = leer && warHand; // nur ein eigener Wert wird wieder automatisch, ein gelöschter automatischer bleibt leer
     a[f.k] = leer ? null : parseFloat(inp.value);
     if (f.loc) {
       locationManual = true;
@@ -720,19 +731,19 @@ function renderAutoEditor() {
       verwerfeFremdeWerte(a, draft.createdAt);
     } else if (f.st === 'wxStatus') { // nur dieses Feld ist von Hand, der Rest des Wetters bleibt automatisch
       if (a.wxStatus !== 'manual') a.hand = {};
-      if (leer) { // zurück auf automatisch
-        a.hand = Object.fromEntries(WX_FELDER.filter(k => k !== f.k && a[k] != null && vonHand(a, k)).map(k => [k, true]));
+      if (zurueck) {
+        a.hand = Object.fromEntries(WX_FELDER.filter(k => k !== f.k && (a.hand ? a.hand[k] : a[k] != null)).map(k => [k, true]));
         a.wxStatus = Object.keys(a.hand).length ? 'manual' : 'pending'; a.wxTs = null; enrichDraft();
       } else { if (a.hand) a.hand[f.k] = true; a.wxStatus = 'manual'; }
-    } else if (f.st) { a[f.st] = leer ? 'pending' : 'manual'; if (leer) enrichDraft(); }
+    } else if (f.st) { a[f.st] = zurueck ? 'pending' : 'manual'; if (zurueck) enrichDraft(); }
     renderAuto();
   });
   box.querySelector('select[data-avy]').onchange = e => {
-    const v = e.target.value;
+    const v = e.target.value, zurueck = !v && a.avyStatus === 'manual';
     a.avyLevel = v ? parseInt(v, 10) : null;
-    a.avyStatus = v ? 'manual' : (hatOrt(a) ? 'pending' : 'idle');
+    a.avyStatus = !zurueck ? 'manual' : (hatOrt(a) ? 'pending' : 'idle');
     a.avyRegion = v ? 'manuell' : null; a.avyRegionId = null;
-    if (!v) enrichDraft();
+    if (zurueck) enrichDraft();
     renderAuto();
   };
 }
@@ -1011,16 +1022,22 @@ async function exportJson() {
 // Ein Backup kann von anderen kommen: nur bekannte Formen übernehmen, bevor etwas davon in die Seite gelangt
 const zahl = v => (v == null || v === '' || typeof v === 'object' || !isFinite(v) ? null : Number(v));
 const text = v => (v == null || typeof v === 'object' ? '' : String(v));
+const datumLesbar = d => !isNaN(new Date(text(d)));
 function saubererEintrag(e) {
   const a = { ...blankAuto(), ...(e.auto || {}), stand: {}, avyRegionId: null };
   // welche Wetterwerte von Hand sind; ohne Angabe gilt bei „manuell“ das ganze Wetter
   a.hand = a.hand && typeof a.hand === 'object' ? Object.fromEntries(WX_FELDER.filter(f => a.hand[f] === true).map(f => [f, true])) : null;
   ['lat','lon','accuracy','ele','temp','wind','gust','windDir','precip','cloud','wcode','freezing','river','avyLevel'].forEach(k => a[k] = zahl(a[k]));
   ['eleStatus','wxStatus','rivStatus','avyStatus'].forEach(k => { if (!['idle','live','pending','failed','manual','na'].includes(a[k])) a[k] = 'idle'; });
+  // Ohne lesbares Datum nichts nachladen: Wetter und Lawinenstufe gehörten zu einem erfundenen Zeitpunkt
+  if (!datumLesbar(e.createdAt)) {
+    if (wxOffen(a)) a.wxTs = nowISO(); // gilt als geholt, die Handmarken bleiben
+    ['eleStatus','wxStatus','rivStatus','avyStatus'].forEach(k => { if (['idle','pending','failed'].includes(a[k])) a[k] = 'manual'; });
+  }
   a.avyLink = a.avyLink && /^https:\/\/[^"'<>\s]+$/.test(a.avyLink.url) ? { ...a.avyLink, url: a.avyLink.url, name: text(a.avyLink.name) } : null;
   const zone = Array.isArray(e.zone) ? e.zone.filter(p => Array.isArray(p) && zahl(p[0]) != null && zahl(p[1]) != null).map(p => [zahl(p[0]), zahl(p[1])]) : null;
   return { ...e, id: /^[\w-]{1,64}$/.test(e.id) ? e.id : uuid(), hazard: Object.hasOwn(HZ, e.hazard) ? e.hazard : HAZARDS[0].id,
-    createdAt: [e.createdAt, e.updatedAt].map(text).find(d => !isNaN(new Date(d))) || nowISO(), region: text(e.region), area: text(e.area), note: text(e.note),
+    createdAt: [e.createdAt, e.updatedAt].map(text).find(datumLesbar) || nowISO(), region: text(e.region), area: text(e.area), note: text(e.note),
     ampel: ['gruen','gelb','rot'].includes(e.ampel) ? e.ampel : '', ampelValue: zahl(e.ampelValue),
     tags: Array.isArray(e.tags) ? e.tags.map(text) : [], measures: e.measures && typeof e.measures === 'object' ? e.measures : {}, zone, auto: a };
 }
@@ -1028,17 +1045,17 @@ async function importJson(file) {
   let data; try { data = JSON.parse(await file.text()); } catch (e) { toast('Ungültige JSON-Datei', true); return; }
   const arr = Array.isArray(data) ? data : data.entries; if (!Array.isArray(arr)) { toast('Keine Einträge gefunden', true); return; }
   const existing = new Set((await dbGetAll()).map(e => e.id));
-  let added = 0, skipped = 0;
+  let added = 0, skipped = 0, ohneDatum = 0;
   for (const roh of arr) {
     if (!roh || typeof roh !== 'object') continue;
     const e = saubererEintrag(roh);
     if (existing.has(e.id)) { skipped++; continue; }
     const photos = []; for (const p of (e.photos || [])) { if (!p.dataUrl) continue; try { photos.push({ id:p.id || uuid(), w:p.w, h:p.h, type:p.type || 'image/jpeg', blob: dataURLToBlob(p.dataUrl) }); } catch (err) { console.warn('Foto-Import übersprungen', err); } }
     e.photos = photos;
-    await dbPut(e); existing.add(e.id); added++;
+    await dbPut(e); existing.add(e.id); added++; if (!datumLesbar(roh.createdAt)) ohneDatum++;
   }
   refreshList(); refreshStats();
-  toast(`Import: ${added} neu, ${skipped} übersprungen (Duplikate)`);
+  toast(`Import: ${added} neu, ${skipped} übersprungen (Duplikate)${ohneDatum ? `, ${ohneDatum} ohne lesbares Datum: Zeitpunkt unsicher` : ''}`, ohneDatum > 0);
 }
 const stamp = () => new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
 function download(blob, name) { const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 4000); }
