@@ -8,8 +8,9 @@ const TILE_CAP = 1600;
 const SHELL = [
   './',
   './index.html',
-  './styles.css',
-  './app.js',
+  // Mit Version, passend zu index.html: Sonst mischt ein Update die neue Seite mit dem alten Skript aus dem Speicher
+  './styles.css?' + VERSION,
+  './app.js?' + VERSION,
   './manifest.webmanifest',
   './vendor/leaflet/leaflet.js',
   './vendor/leaflet/leaflet.css',
@@ -29,7 +30,8 @@ const TILE_HOSTS = ['tile.opentopomap.org', 'server.arcgisonline.com', 'tile.ope
 const API_HOSTS = ['api.open-meteo.com', 'flood-api.open-meteo.com', 'aws.slf.ch', 'static.avalanche.report', 'api.avalanche.report', 'api01.nve.no', 'nominatim.openstreetmap.org'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CORE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CORE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))) // am Browser-Zwischenspeicher vorbei, sonst landet eine alte Seite im neuen Cache
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {

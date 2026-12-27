@@ -212,7 +212,7 @@ async function shot(name, sessionId) { const r = await rpc('Page.captureScreensh
       const core = names.find(n=>n.startsWith('gf-core-'));
       const c = await caches.open(core);
       const want = ['index.html','app.js','styles.css','manifest.webmanifest','vendor/leaflet/leaflet.js','vendor/leaflet/leaflet.css','vendor/leaflet/images/marker-icon.png','icons/icon-192.png','icons/icon-maskable-512.png'];
-      const have = {}; for (const w of want) have[w] = !!(await c.match('./'+w) || await c.match(w));
+      const have = {}; for (const w of want) have[w] = !!(await c.match('./'+w, { ignoreSearch: true }));
       return JSON.stringify({core, missing: want.filter(w=>!have[w])});
     `, sid);
     const ca = JSON.parse(cache);

@@ -94,7 +94,7 @@ a:hover { color: var(--link-hover); text-decoration: underline; }
 .app-header .logo {
   width: 28px; height: 28px; flex: 0 0 auto; border-radius: 7px;
 }
-.app-header h1 { color: #fff; font-size: 17px; margin: 0; letter-spacing: .2px; flex: 1 1 auto; }
+.app-header h1 { color: #fff; font-size: 17px; margin: 0; letter-spacing: .2px; flex: 1 1 auto; min-width: 0; }
 .net-badge {
   font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
   background: rgba(255, 255, 255, .18); color: #fff; white-space: nowrap;
@@ -104,7 +104,7 @@ a:hover { color: var(--link-hover); text-decoration: underline; }
 
 .icon-btn {
   background: transparent; border: 0; color: inherit; cursor: pointer;
-  width: 44px; height: 44px; border-radius: 8px; display: grid; place-items: center;
+  width: 44px; height: 44px; flex: 0 0 44px; border-radius: 8px; display: grid; place-items: center;
   font-size: 18px;
 }
 .icon-btn:hover { background: rgba(255, 255, 255, .15); }
@@ -130,7 +130,7 @@ main {
 
 /* ---------- Map ---------- */
 #map {
-  height: 42vh; min-height: 240px; max-height: 460px;
+  height: 38vh; min-height: 230px; max-height: 460px;
   width: 100%; border-radius: var(--radius);
   border: 1px solid var(--color-border);
   background: var(--color-surface);
@@ -141,13 +141,15 @@ main {
 .map-tools button {
   background: var(--color-card); border: 1px solid var(--color-border); border-radius: var(--radius-sm);
   min-height: 54px; padding: 6px 2px; font-size: 12.5px; font-weight: 600; cursor: pointer; color: var(--color-ink);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-start; gap: 3px;
 }
 .map-tools button:active { background: var(--color-surface); }
 .map-hint { font-size: 12.5px; color: var(--color-meta); margin: 7px 2px 14px; }
 .leaflet-container { font-family: var(--font-primary); }
 .map-pin { width: 30px; height: 30px; border-radius: 50%; background: #fff; border: 3px solid #5E6B6B; box-shadow: 0 1px 5px rgba(0,0,0,.35); display: grid; place-items: center; font-size: 15px; line-height: 1; }
 .leaflet-popup-content-wrapper, .leaflet-popup-tip { background: var(--color-card); color: var(--color-text); }
+.leaflet-container a.leaflet-popup-close-button, .leaflet-container a.leaflet-popup-close-button:hover, .leaflet-container a.leaflet-popup-close-button:focus { width: 44px; height: 44px; line-height: 44px; color: var(--color-meta); }
+.map-pop > b { display: block; padding-right: 30px; }
 .leaflet-touch .leaflet-bar a { width: 44px; height: 44px; line-height: 44px; }
 .leaflet-touch .leaflet-control-layers-toggle { width: 44px; height: 44px; }
 /* Marker auf der Karte bleiben in beiden Ansichten weiß, ihre Zeichen dunkel */
@@ -179,7 +181,7 @@ main {
 
 /* ---------- Auto-fields (sensor readouts) ---------- */
 .auto-leer { font-size: 14px; color: var(--color-meta); margin: 0 0 4px; }
-.auto-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+.auto-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
 #auto-loc, #auto-wx { grid-column: 1 / -1; }
 @media (max-width: 360px) {
   .row2, .measures-grid, .auto-editor { grid-template-columns: 1fr; }
@@ -189,7 +191,7 @@ main {
   border: 1px solid var(--color-hair); border-radius: var(--radius-sm);
   padding: 8px 10px; background: var(--color-card); min-height: 58px;
 }
-.auto-item .lbl { font-size: 12px; text-transform: uppercase; letter-spacing: .4px; color: var(--color-meta); display: flex; align-items: center; gap: 6px; }
+.auto-item .lbl { font-size: 13px; color: var(--color-meta); display: flex; flex-wrap: wrap; align-items: center; gap: 2px 6px; }
 .auto-item .val { font-size: 15px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
 .auto-item .val small { font-weight: 400; color: var(--color-meta); font-size: 12px; }
 .auto-item .src { font-size: 12px; color: var(--color-meta); margin-top: 3px; }
@@ -225,6 +227,7 @@ select {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237A8A8A' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat; background-position: right 9px center; background-size: 18px;
 }
+::placeholder { color: var(--color-meta); opacity: 1; }
 textarea { min-height: 76px; resize: vertical; line-height: 1.4; }
 input:focus, select:focus, textarea:focus { outline: 2px solid var(--color-ink); outline-offset: -1px; border-color: var(--color-ink); }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
@@ -251,9 +254,9 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--color-ink);
 .hazard-pick .hp-ico { width: 28px; height: 28px; flex: 0 0 auto; display: grid; place-items: center; }
 .hazard-pick .hp-name { flex: 1 1 auto; font-weight: 700; font-size: 15px; min-width: 0; }
 .hazard-pick .hp-chev { color: var(--color-meta); }
-.hazard-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
-@media (max-width: 360px) { .hazard-grid { grid-template-columns: repeat(2, 1fr); } }
-.haz-cell { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border: 1.5px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-card); cursor: pointer; font-size: 12px; font-weight: 600; line-height: 1.2; text-align: center; color: var(--color-text); }
+.hazard-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+.haz-cell span { max-width: 100%; overflow-wrap: anywhere; }
+.haz-cell { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 6px; border: 1.5px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-card); cursor: pointer; font-size: 13.5px; font-weight: 600; line-height: 1.25; text-align: center; color: var(--color-text); }
 .haz-cell .haz-svg { width: 30px; height: 30px; }
 .haz-cell.active { border-color: var(--color-ink); background: var(--color-surface); }
 .haz-cell:active { background: var(--color-surface); }
@@ -296,7 +299,8 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--color-ink);
 #ampelRange::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; background: var(--thumb);
   border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); cursor: pointer; }
 #ampelRange.unset { filter: grayscale(.5) opacity(.85); }
-.ampel-scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--color-meta); margin-top: 4px; font-weight: 600; }
+.ampel-scale { display: grid; grid-template-columns: 1fr auto 1fr; font-size: 12px; color: var(--color-meta); margin-top: 4px; font-weight: 600; }
+.ampel-scale span:last-child { text-align: right; }
 .ampel-read { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-weight: 700; font-size: 14px; }
 .ampel-read .ampel-dot { width: 16px; height: 16px; border-radius: 50%; background: var(--thumb); flex: 0 0 auto; }
 .ampel-read .btn { margin-left: auto; }
@@ -324,7 +328,7 @@ input[type="file"] { display: none; }
   font-weight: 700; font-size: 15px; cursor: pointer; width: 100%;
 }
 .btn:active { background: var(--color-brand-dark); }
-.btn.secondary { background: var(--color-card); color: var(--color-ink); }
+.btn.secondary { background: var(--color-card); color: var(--color-ink); border-color: var(--color-ink); }
 .btn.ghost { background: var(--color-card); color: var(--color-text); border-color: var(--color-border); }
 .btn.danger { background: var(--color-card); color: var(--crit-fg); border-color: var(--crit-fg); }
 .btn.small { min-height: 44px; padding: 7px 12px; font-size: 13.5px; width: auto; }
@@ -332,6 +336,8 @@ input[type="file"] { display: none; }
 .btn-row { display: flex; gap: 10px; margin-top: 6px; }
 .btn-row .btn { width: auto; flex: 1; }
 
+/* Ohne eigenen Kasten, damit der Speicherknopf auch beim ersten Start über der Leiste haftet */
+#entryForm { display: contents; }
 .sticky-save {
   position: sticky; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px)); z-index: 50;
   padding-top: 8px; margin-top: 6px;
@@ -352,8 +358,9 @@ input[type="file"] { display: none; }
 .entry .ph img { width: 100%; height: 100%; object-fit: cover; }
 .entry .body { flex: 1 1 auto; min-width: 0; }
 .entry .body .top { display: flex; align-items: center; gap: 7px; }
-.entry .body .hz { font-weight: 700; font-size: 14.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.entry .body .meta { font-size: 12px; color: var(--color-meta); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.entry .body .hz { font-weight: 700; font-size: 14.5px; line-height: 1.25; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.entry .body .meta { font-size: 12px; color: var(--color-meta); margin-top: 4px; display: block; line-height: 1.5; overflow-wrap: anywhere; }
+.entry .body .meta .chip { margin-right: 4px; }
 .entry .body .meta .sep { opacity: .5; margin: 0 4px; }
 .chip {
   font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; flex: 0 0 auto;
@@ -417,13 +424,11 @@ input[type="file"] { display: none; }
 
 /* ---------- Toast ---------- */
 .toast {
-  position: fixed; left: 14px; right: 14px; bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 14px);
-  width: fit-content; max-width: 480px; margin: 0 auto; transform: translateY(20px);
+  position: fixed; left: 14px; right: 14px; top: calc(var(--header-h) + env(safe-area-inset-top, 0px) + 10px);
+  width: fit-content; max-width: 480px; margin: 0 auto; transform: translateY(-14px);
   background: var(--toast-bg); color: var(--toast-fg); padding: 10px 16px; border-radius: 14px; font-size: 14px;
   z-index: 2000; opacity: 0; transition: opacity .2s, transform .2s; pointer-events: none; text-align: center;
 }
-/* Unter „Erfassen“ steht der Speicherknopf fest über der Leiste: Meldung darüber */
-body[data-view="erfassen"] .toast { bottom: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px) + 72px); }
 .toast.show { opacity: 1; transform: none; }
 .toast.err { background: var(--toast-err); color: #fff; }
 

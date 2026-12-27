@@ -29,6 +29,7 @@ async function bild(name) { if (BILDER) writeFileSync(join(BILDER, name + '.png'
 
 // Läuft in der Seite: Kontrast aller sichtbaren Texte und Größe aller Bedienelemente (Karte und Quellenlinks ausgenommen)
 const MESSEN = `
+  const BREITE = screen.width;
   const rgb = s => { const m = s.match(/[\\d.]+/g).map(Number); return { c: m.slice(0, 3), a: m[3] ?? 1 }; };
   const hell = c => { const f = c.map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * f[0] + .7152 * f[1] + .0722 * f[2]; };
   const grund = el => { let lagen = []; for (let e = el; e; e = e.parentElement) { const b = rgb(getComputedStyle(e).backgroundColor); if (b.a > 0) { lagen.push(b); if (b.a === 1) break; } }
@@ -45,10 +46,15 @@ const MESSEN = `
     const r = el.getBoundingClientRect(); const n = el.id || el.className || el.dataset.k || el.tagName;
     if (r.height < 43.5 || r.width < 43.5) klein.add(n + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
     if (el.matches('select, textarea, input:not([type=range])') && parseFloat(getComputedStyle(el).fontSize) < 16) zoom.add(n); });
-  return { blass: [...blass], klein: [...klein], zoom: [...zoom], breiter: document.documentElement.scrollWidth - innerWidth };`;
+  // Gegen die eingestellte Breite messen: innerWidth wächst in der Handy-Ansicht mit dem Überlauf mit
+  document.querySelectorAll('input, textarea').forEach(el => { if (!el.placeholder || !el.checkVisibility()) return;
+    const a = hell(rgb(getComputedStyle(el, '::placeholder').color).c), b = hell(grund(el)), k = (Math.max(a, b) + .05) / (Math.min(a, b) + .05); if (k < 4.5) blass.add('Platzhalter ' + k.toFixed(1)); });
+  let ueber = document.documentElement.scrollWidth - BREITE;
+  document.querySelectorAll('.sheet, .card, .auto-item, .haz-cell, .map-tools button, .entry, .entry .body, .entry .meta').forEach(el => { if (el.checkVisibility()) ueber = Math.max(ueber, el.scrollWidth - el.clientWidth); });
+  return { blass: [...blass], klein: [...klein], zoom: [...zoom], breiter: ueber };`;
 
 async function lade(schema, breite = 390) {
-  await rpc('Emulation.setDeviceMetricsOverride', { width: breite, height: 664, deviceScaleFactor: 2, mobile: true });
+  await rpc('Emulation.setDeviceMetricsOverride', { width: breite, height: 664, screenWidth: breite, screenHeight: 664, deviceScaleFactor: 2, mobile: true });
   await rpc('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: schema }] });
   await rpc('Page.navigate', { url: BASE });
   for (let i = 0; i < 50; i++) { await sleep(100); if (await js(`return typeof draft !== 'undefined' && !!draft && !!map && document.getElementById('appMeta').textContent !== ''`).catch(() => false)) return; }
@@ -71,11 +77,13 @@ try {
     gruende[schema] = await js(`return getComputedStyle(document.body).backgroundColor`);
     // Einstieg ohne Ort, Meldung nach verweigertem GPS
     const m = await js(`onGpsErr({ code: 1, message: 'User denied Geolocation' }); await new Promise(r => setTimeout(r, 350));
-      const t = document.getElementById('toast').getBoundingClientRect(), s = document.getElementById('btnSave').getBoundingClientRect(), n = document.querySelector('.tabbar').getBoundingClientRect();
-      return { frei: t.bottom <= s.top || t.top >= s.bottom, ueberNav: t.bottom <= n.top, text: document.getElementById('toast').textContent, striche: [...document.querySelectorAll('.auto-item .val')].filter(e => e.checkVisibility() && e.textContent.trim() === '–').length };`);
+      const t = document.getElementById('toast').getBoundingClientRect(), s = document.getElementById('btnSave').getBoundingClientRect(), n = document.querySelector('.tabbar').getBoundingClientRect(), k = document.querySelector('.map-tools').getBoundingClientRect();
+      const frei = b => t.bottom <= b.top || t.top >= b.bottom;
+      return { sichtbar: getComputedStyle(document.getElementById('toast')).opacity === '1', frei: frei(s) && frei(k) && frei(n), knopf: s.bottom <= n.top, text: document.getElementById('toast').textContent, striche: [...document.querySelectorAll('.auto-item .val')].filter(e => e.checkVisibility() && e.textContent.trim() === '–').length };`);
     await bild(`${schema}-1-start`);
-    check(`${schema}: Meldung verdeckt weder Speichern noch Leiste`, m.frei && m.ueberNav);
-    check(`${schema}: GPS-Meldung ganz deutsch`, !/denied|User/.test(m.text), m.text);
+    check(`${schema}: Meldung sichtbar, verdeckt weder Speichern noch Kartenknöpfe noch Leiste`, m.sichtbar && m.frei);
+    check(`${schema}: Speicherknopf beim ersten Start ganz sichtbar`, m.knopf);
+    check(`${schema}: GPS-Meldung ganz deutsch`, /Standort nicht freigegeben/.test(m.text) && !/denied|User/.test(m.text), m.text);
     check(`${schema}: ohne Ort keine leeren Kästen`, m.striche === 0, m.striche + ' Kästen mit Strich');
     let r = await js(MESSEN);
     check(`${schema}: Erfassen ohne Ort`, !r.blass.length && !r.klein.length && !r.zoom.length && r.breiter <= 0, JSON.stringify(r));
@@ -93,18 +101,52 @@ try {
     check(`${schema}: Verlauf`, !r.blass.length && !r.klein.length && !r.zoom.length && r.breiter <= 0, JSON.stringify(r));
     await js(`openDetail('x1'); await new Promise(r => setTimeout(r, 250));`);
     r = await js(MESSEN); await bild(`${schema}-5-detail`);
-    check(`${schema}: Detail`, !r.blass.length && !r.klein.length, JSON.stringify(r));
+    check(`${schema}: Detail`, !r.blass.length && !r.klein.length && r.breiter <= 0, JSON.stringify(r));
     await js(`closeDetail(); switchView('daten');`); await sleep(100);
     r = await js(MESSEN); await bild(`${schema}-6-daten`);
     check(`${schema}: Daten`, !r.blass.length && !r.klein.length && r.breiter <= 0, JSON.stringify(r));
     await js(`switchView('erfassen'); openHazardPicker(); await new Promise(r => setTimeout(r, 250));`);
     r = await js(MESSEN); await bild(`${schema}-7-auswahl`);
-    check(`${schema}: Gefahrenauswahl`, !r.blass.length && !r.klein.length, JSON.stringify(r));
+    check(`${schema}: Gefahrenauswahl`, !r.blass.length && !r.klein.length && r.breiter <= 0, JSON.stringify(r));
   }
   check('Dunkle Ansicht hat eigenen Grund', gruende.light !== gruende.dark, JSON.stringify(gruende));
-  await lade('light', 320);
-  await js(`${ORT}`); const s = await js(MESSEN);
-  check('320 px breit: nichts ragt hinaus', s.breiter <= 0, `${s.breiter} px`); await bild('schmal-320');
+  for (const breite of [360, 320]) {
+    await lade('light', breite);
+    await js(`${ORT} document.getElementById('privacy').hidden = true;`); let s = await js(MESSEN);
+    check(`${breite} px breit: Werte ragen nicht hinaus`, s.breiter <= 0, `${s.breiter} px`); await bild(`schmal-${breite}-1-werte`);
+    await js(`['wx', 'ele', 'riv', 'avy'].forEach(k => draft.auto[k + 'Status'] = 'failed'); renderAuto();`); s = await js(MESSEN);
+    check(`${breite} px breit: „nachladen“ ragt nicht hinaus`, s.breiter <= 0, `${s.breiter} px`);
+    await js(`openHazardPicker(); await new Promise(r => setTimeout(r, 250));`); s = await js(MESSEN);
+    check(`${breite} px breit: Gefahrenauswahl ragt nicht hinaus`, s.breiter <= 0, `${s.breiter} px`); await bild(`schmal-${breite}-2-auswahl`);
+  }
+  for (const breite of [390, 320]) {
+    await lade('light', breite);
+    const s = await js(`switchView('verlauf'); await new Promise(r => setTimeout(r, 200)); _entries = HAZARDS.map((h, i) => ({ id: 'v' + i, hazard: h.id, region: 'Alpen', area: 'Oberer Grindelwaldgletscher, Zustieg Schreckhornhütte', createdAt: nowISO(), ampel: ['gruen', 'gelb', 'rot'][i % 3], auto: blankAuto() })); renderList();
+      const karte = document.querySelector('.entry').getBoundingClientRect(); const raus = [...document.querySelectorAll('.entry')].filter(e => { const k = e.getBoundingClientRect(); return [...e.querySelectorAll('.hz, .meta, .chip')].some(x => { const q = x.getBoundingClientRect(); return q.right > k.right - 5 || q.bottom > k.bottom; }); }).length;
+      const m = (() => { ${MESSEN} })(); return { breiter: m.breiter, raus, klein: m.klein };`);
+    check(`${breite} px breit: langer Gebietsname bleibt in der Karte`, s.breiter <= 0 && !s.raus && !s.klein.length, JSON.stringify(s)); await bild(`verlauf-${breite}`);
+  }
+  // Von Hand eingetragene Werte ohne Ort, unvollständiger Ort
+  await lade('light');
+  const w = await js(`draft.auto.wind = 45; draft.auto.wxStatus = 'manual'; renderAuto(); return document.getElementById('wx-val').textContent;`);
+  check('Wind ohne Temperatur wird angezeigt', /45/.test(w), w);
+  const u = await js(`newDraft(); loadFormFromDraft(); draft.auto.lat = 47.5; renderAuto(); let n = 0; const alt = dbPut; dbPut = async () => { n++; }; confirm = () => true;
+    try { await saveEntry(new Event('submit')); } finally { dbPut = alt; } return { gespeichert: n, text: document.getElementById('toast').textContent };`);
+  check('Breite ohne Länge wird nicht gespeichert', u.gespeichert === 0 && /Länge/.test(u.text), JSON.stringify(u));
+  const v = await js(`_entries = [{ id: 'kaputt', hazard: HAZARDS[0].id, region: 'Alpen', createdAt: nowISO(), auto: { lat: 47.5, lon: null } }]; renderList(); renderEntriesOnMap(); openDetail('kaputt'); return document.querySelectorAll('.entry').length;`);
+  check('Alter Eintrag mit halbem Ort bricht den Verlauf nicht ab', v === 1);
+  const imp = await js(`const alt = dbPut, da = []; dbPut = async e => { da.push(JSON.parse(JSON.stringify(e))); }; window.boese = 0; const x = '"><img src=x onerror="window.boese=1">';
+    const echt = { ...draft, id: 'abc-123', hazard: 'lawinen', area: 'Trift', ampel: 'rot', ampelValue: 90, zone: [[46, 7], [46.1, 7], [46.1, 7.1]], measures: { slope: 38 }, tags: ['a'], photos: [], auto: { ...blankAuto(), lat: 46, lon: 7, temp: -3, wxStatus: 'live', avyLink: { name: 'SLF', url: 'https://www.slf.ch/de/' } } };
+    delete echt._regionTouched;
+    const schlecht = { id: x, hazard: x, ampel: x, area: x, note: x, region: x, auto: { lat: 46, lon: 7, ele: x, temp: x, wind: x, river: x, avyLevel: x, avyLink: { name: x, url: 'javascript:alert(1)' } } };
+    try { await importJson(new File([JSON.stringify([echt, schlecht, null])], 'b.json')); } finally { dbPut = alt; }
+    _entries = da.map(e => ({ ...e, photos: [] })); renderList(); renderEntriesOnMap(); for (const e of _entries) { openDetail(e.id); await new Promise(r => setTimeout(r, 60)); editEntry(e); $('btnAutoEdit').click(); await new Promise(r => setTimeout(r, 60)); }
+    const gleich = Object.keys(echt).filter(k => JSON.stringify(da[0][k]) !== JSON.stringify(JSON.parse(JSON.stringify(echt))[k]));
+    return { n: da.length, boese: window.boese, bilder: document.querySelectorAll('img[src=x]').length, link: da[1].auto.avyLink, gleich };`);
+  check('Import: präpariertes Backup führt nichts aus', imp.n === 2 && !imp.boese && !imp.bilder && imp.link === null, JSON.stringify(imp));
+  check('Import: echter Eintrag bleibt unverändert', imp.gleich.length === 0, imp.gleich.join(', '));
+  const htmlText = await fetch(BASE).then(r => r.text()), swText = await fetch(new URL('sw.js', BASE)).then(r => r.text()), ver = swText.match(/VERSION = '(v[^']+)'/)[1];
+  check('Skript und Stil tragen die Version des Service Workers', ['app.js', 'styles.css'].every(f => htmlText.includes(`${f}?${ver}"`)), ver);
   check('Keine Laufzeitfehler', !fehler.length, fehler.join(' | '));
 } catch (e) { rot++; console.log('ABBRUCH', e.message); }
 finally { ws?.close(); chrome.kill(); await sleep(300); rmSync(profil, { recursive: true, force: true, maxRetries: 5 }); }

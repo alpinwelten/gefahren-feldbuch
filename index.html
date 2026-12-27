@@ -14,9 +14,9 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="styles.css?v1.11.0">
 </head>
-<body data-view="erfassen">
+<body>
 
 <!-- Ein Symbolsatz für die ganze App, benutzt über <use href="#i-…"> -->
 <svg hidden aria-hidden="true">
@@ -58,9 +58,9 @@
     </div>
     <div class="map-tools" role="group" aria-label="Karte">
       <button id="btnLocate"><svg class="ico" aria-hidden="true"><use href="#i-ort"/></svg>Mein Ort</button>
-      <button id="btnDraw" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-zone"/></svg>Zone</button>
-      <button id="btnFitEntries" aria-label="Alle Beobachtungen zeigen"><svg class="ico" aria-hidden="true"><use href="#i-alle"/></svg>Alle</button>
-      <button id="btnSaveTiles" aria-label="Kartenausschnitt offline sichern"><svg class="ico" aria-hidden="true"><use href="#i-laden"/></svg>Offline</button>
+      <button id="btnDraw" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-zone"/></svg>Zone zeichnen</button>
+      <button id="btnFitEntries" title="Alle Einträge auf der Karte zeigen"><svg class="ico" aria-hidden="true"><use href="#i-alle"/></svg>Einträge</button>
+      <button id="btnSaveTiles" title="Ausschnitt für unterwegs ohne Netz sichern"><svg class="ico" aria-hidden="true"><use href="#i-laden"/></svg>Karte sichern</button>
     </div>
     <p class="map-hint">Auf die Karte tippen setzt den Ort.</p>
     <div id="zoneBar" class="zone-bar" hidden>
@@ -171,7 +171,7 @@
 
         <label class="field" style="margin-top:13px;">
           <span class="lab">Tags <span class="muted" style="font-weight:400;">(optional, Komma-getrennt)</span></span>
-          <input type="text" id="tags" placeholder="z. B. Vorläufer, Sentinel-1, Wegfall Schneebrücke">
+          <input type="text" id="tags" placeholder="z. B. Vorläufer, Sentinel-1">
         </label>
       </div>
 
@@ -187,7 +187,7 @@
   <!-- ============ VERLAUF ============ -->
   <section id="view-verlauf" class="view" aria-label="Verlauf">
     <div class="list-tools">
-      <input type="search" id="search" placeholder="Suchen (Gefahr, Gebiet, Tag …)">
+      <input type="search" id="search" placeholder="Suchen" aria-label="Suchen nach Gefahr, Gebiet oder Tag">
       <select id="filterHazard" aria-label="Nach Gefahr filtern"></select>
     </div>
     <div id="entryList"></div>
@@ -258,6 +258,6 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
-<script src="app.js"></script>
+<script src="app.js?v1.11.0"></script>
 </body>
 </html>

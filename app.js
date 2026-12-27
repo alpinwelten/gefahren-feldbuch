@@ -140,6 +140,8 @@ const fmtTime = iso => new Date(iso).toLocaleTimeString('de-DE', { hour:'2-digit
 const num = (v, d = 1) => (v == null || v === '' || isNaN(v) ? null : (Math.round(v * 10**d) / 10**d));
 const ico = n => `<svg class="ico" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 function toast(msg, err) { const t = $('toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : ''); clearTimeout(toast._t); toast._t = setTimeout(() => t.className = 'toast', err ? 4500 : 2600); }
+const de = v => v.toLocaleString('de-DE');
+const hatOrt = a => !!a && a.lat != null && a.lon != null;
 const isOnline = () => navigator.onLine;
 
 /* ============================================================
@@ -277,7 +279,7 @@ function renderEntriesOnMap() {
       poly.on('click', () => openDetail(e.id));
       entriesLayer.addLayer(poly);
     }
-    if (!e.auto || e.auto.lat == null) return;
+    if (!hatOrt(e.auto)) return;
     const h = HZ[e.hazard] || { icon: '•', name: e.hazard };
     const m = L.marker([e.auto.lat, e.auto.lon], { icon: entryIcon(e), title: h.name });
     const node = document.createElement('div'); node.className = 'map-pop';
@@ -290,7 +292,7 @@ function renderEntriesOnMap() {
   });
 }
 function fitEntries() {
-  const pts = _entries.filter(e => e.auto && e.auto.lat != null).map(e => [e.auto.lat, e.auto.lon]);
+  const pts = _entries.filter(e => hatOrt(e.auto)).map(e => [e.auto.lat, e.auto.lon]);
   if (!pts.length) { toast('Noch keine verorteten Beobachtungen'); return; }
   if (pts.length === 1) map.setView(pts[0], Math.max(map.getZoom(), 13));
   else map.fitBounds(L.latLngBounds(pts).pad(0.25));
@@ -586,25 +588,27 @@ function setTile(id, stateId, valId, srcId, status, valHtml, src) {
   $(valId).innerHTML = valHtml; $(srcId).textContent = src || '';
   const tile = $(id); tile.classList.toggle('pending', status === 'pending' || status === 'failed');
 }
+const wetterRest = a => [a.gust != null ? `Böen ${de(a.gust)}\u00A0km/h` : '', a.cloud != null ? `Wolken ${de(a.cloud)}\u00A0%` : '', a.precip != null ? `Niederschlag ${de(a.precip)}\u00A0mm` : ''].filter(Boolean);
 function renderAuto() {
   if (!draft) return;
   const a = draft.auto;
   // Leere Kästen erst zeigen, wenn ein Ort gesetzt oder etwas von Hand eingetragen ist
   const leer = a.lat == null && !a.avyLevel && EDIT_FIELDS.every(f => a[f.k] == null);
-  $('autoLeer').hidden = !leer; $('autoGrid').hidden = leer; $('btnRefetch').hidden = a.lat == null || a.lon == null;
+  $('autoLeer').hidden = !leer; $('autoGrid').hidden = leer; $('btnRefetch').hidden = !hatOrt(a);
   if (!autoEdit) $('btnAutoEdit').innerHTML = ico('stift') + (leer ? 'Von Hand eintragen' : 'Bearbeiten');
   // Standort
-  const loc = a.lat != null && a.lon != null ? `${a.lat.toFixed(5)}, ${a.lon.toFixed(5)}` : '–';
-  setTile('auto-loc','loc-state','loc-val','loc-src', a.lat != null ? 'live' : 'idle', loc,
-    a.lat != null ? `${a.locSource || ''}${a.accuracy ? ' · ±' + Math.round(a.accuracy) + ' m' : ''} · ${a.locTs ? fmtTime(a.locTs) : ''}` : 'Karte tippen oder GPS');
+  const ort = hatOrt(a);
+  const loc = ort ? `${a.lat.toFixed(5)}, ${a.lon.toFixed(5)}` : '–';
+  setTile('auto-loc','loc-state','loc-val','loc-src', ort ? 'live' : 'idle', loc,
+    ort ? `${a.locSource || ''}${a.accuracy ? ' · ±' + Math.round(a.accuracy) + ' m' : ''} · ${a.locTs ? fmtTime(a.locTs) : ''}` : 'Karte tippen oder GPS');
   // Höhe
-  setTile('auto-ele','ele-state','ele-val','ele-src', a.eleStatus, a.ele != null ? `${a.ele} <small>m</small>` : '–', a.eleStatus === 'live' ? 'Open-Meteo (DEM)' : (a.eleStatus === 'manual' ? 'manuell' : ''));
+  setTile('auto-ele','ele-state','ele-val','ele-src', a.eleStatus, a.ele != null ? `${de(a.ele)} <small>m</small>` : '–', a.eleStatus === 'live' ? 'Open-Meteo (DEM)' : (a.eleStatus === 'manual' ? 'manuell' : ''));
   // Wetter
-  const wx = a.temp != null ? `${a.temp}<small> °C</small> · ${a.wind != null ? a.wind + '<small> km/h ' + compass(a.windDir) + '</small>' : ''}` : '–';
-  const wx2 = a.temp != null ? `${wmoText(a.wcode)} · Böen ${a.gust ?? '–'} km/h · ${a.cloud ?? '–'} % · ${a.precip ?? 0} mm` : '';
+  const wx = [a.temp != null ? `${de(a.temp)}<small> °C</small>` : '', a.wind != null ? `${de(a.wind)}<small> km/h ${compass(a.windDir)}</small>` : ''].filter(Boolean).join(' · ') || '–';
+  const wx2 = [a.wcode != null ? wmoText(a.wcode) : '', ...wetterRest(a)].filter(Boolean).join(' · ');
   setTile('auto-wx','wx-state','wx-val','wx-src', a.wxStatus, wx, (a.wxStatus === 'live' ? 'Open-Meteo · ' : '') + wx2);
   // Nullgradgrenze
-  setTile('auto-frz','frz-state','frz-val','frz-src', a.wxStatus, a.freezing != null ? `${a.freezing} <small>m</small>` : '–', a.wxStatus === 'live' ? 'Open-Meteo' : '');
+  setTile('auto-frz','frz-state','frz-val','frz-src', a.wxStatus, a.freezing != null ? `${de(a.freezing)} <small>m</small>` : '–', a.wxStatus === 'live' ? 'Open-Meteo' : '');
   // Lawine
   let avHtml, avState;
   if ((a.avyStatus === 'live' || a.avyStatus === 'manual') && a.avyLevel) { avHtml = `${a.avyLevel} <small>· ${AVY_LABEL[a.avyLevel]}</small>`; avState = a.avyStatus; }
@@ -618,7 +622,7 @@ function renderAuto() {
   if (a.avyLink && avState !== 'live' && avState !== 'idle')
     $('ava-src').innerHTML = `${a.avySrc ? escHtml(a.avySrc) + ' · ' : ''}<a href="${a.avyLink.url}" target="_blank" rel="noopener">Bulletin ↗</a>`;
   // Abfluss
-  setTile('auto-riv','riv-state','riv-val','riv-src', a.rivStatus, a.river != null ? `${a.river} <small>m³/s</small>` : '–', a.rivStatus === 'live' ? 'Open-Meteo Flood (GloFAS)' : '');
+  setTile('auto-riv','riv-state','riv-val','riv-src', a.rivStatus, a.river != null ? `${de(a.river)} <small>m³/s</small>` : '–', a.rivStatus === 'live' ? 'Open-Meteo Flood (GloFAS)' : '');
   if (autoEdit) renderAutoEditor();
 }
 
@@ -662,11 +666,13 @@ function renderAutoEditor() {
 /* ============================================================
    Formular: Maße, Gefahr, Region
    ============================================================ */
+// Weiche Trennstellen für die zwei längsten Wörter, nur in der Auswahl
+const trennbar = s => s.replace('metallfrei', 'metall\u00ADfrei').replace('seeausbr', 'see\u00ADausbr');
 function fillSelects() {
   $('hazard').innerHTML = HAZARDS.map(h => `<option value="${h.id}">${h.name}</option>`).join('');
   $('region').innerHTML = REGIONS.map(r => `<option>${r}</option>`).join('');
   $('filterHazard').innerHTML = '<option value="">Alle Gefahren</option>' + HAZARDS.map(h => `<option value="${h.id}">${h.name}</option>`).join('');
-  $('hazardGrid').innerHTML = HAZARDS.map(h => `<button type="button" class="haz-cell" data-id="${h.id}">${hazardGlyph(h.id, 30)}<span>${escHtml(h.name)}</span></button>`).join('');
+  $('hazardGrid').innerHTML = HAZARDS.map(h => `<button type="button" class="haz-cell" data-id="${h.id}">${hazardGlyph(h.id, 30)}<span>${trennbar(escHtml(h.name))}</span></button>`).join('');
   $('hazardGrid').querySelectorAll('.haz-cell').forEach(b => b.onclick = () => selectHazard(b.dataset.id));
 }
 function selectHazard(id) {
@@ -762,7 +768,8 @@ function gatherForm() {
 async function saveEntry(ev) {
   ev.preventDefault();
   gatherForm();
-  if (!draft.auto.lat) { if (!confirm('Kein Standort gesetzt. Trotzdem speichern?')) return; }
+  if ((draft.auto.lat == null) !== (draft.auto.lon == null)) { toast('Standort unvollständig: Breite und Länge gehören zusammen.', true); return; }
+  if (!hatOrt(draft.auto)) { if (!confirm('Kein Standort gesetzt. Trotzdem speichern?')) return; }
   await dbPut(draft);
   toast(editingId ? 'Eintrag aktualisiert' : 'Eintrag gespeichert');
   newDraft(); loadFormFromDraft(); refreshList(); refreshStats();
@@ -785,7 +792,7 @@ function loadFormFromDraft() {
   $('btnReset').hidden = !editingId;
   $('btnSave').textContent = editingId ? 'Änderungen speichern' : 'Eintrag speichern';
   if (posMarker) { map.removeLayer(posMarker); posMarker = null; }
-  if (draft.auto.lat != null) { posMarker = L.marker([draft.auto.lat, draft.auto.lon], { icon: tealIcon, draggable: true }).addTo(map);
+  if (hatOrt(draft.auto)) { posMarker = L.marker([draft.auto.lat, draft.auto.lon], { icon: tealIcon, draggable: true }).addTo(map);
     posMarker.on('dragend', e => { const p = e.target.getLatLng(); setLocation(p.lat, p.lng, null, 'Karte', true); });
     map.setView([draft.auto.lat, draft.auto.lon], Math.max(map.getZoom(), 13)); }
 }
@@ -812,13 +819,13 @@ function renderList() {
   if (!list.length) { box.innerHTML = `<div class="empty-state"><div class="big">${ico('liste')}</div>${_entries.length ? 'Keine Treffer.' : 'Noch keine Einträge.<br>Erfasse deine erste Beobachtung.'}</div>`; return; }
   box.innerHTML = list.map(e => {
     const h = HZ[e.hazard] || { icon:'•', name:e.hazard };
-    const loc = e.auto && e.auto.lat != null ? `${e.region} · ${e.area || e.auto.lat.toFixed(3) + ',' + e.auto.lon.toFixed(3)}` : (e.area || e.region || '');
+    const loc = hatOrt(e.auto) ? `${e.region} · ${e.area || e.auto.lat.toFixed(3) + ',' + e.auto.lon.toFixed(3)}` : (e.area || e.region || '');
     const ph = e.photos && e.photos[0];
     const thumb = ph ? `<img data-blob="${e.id}" alt="">` : hazardGlyph(e.hazard, 28);
     return `<button class="entry" data-id="${e.id}">
       <span class="ph" data-ph="${e.id}">${thumb}</span>
-      <span class="body"><span class="top"><span class="hz">${escHtml(h.name)}</span>${e.ampel ? `<span class="chip ${e.ampel}">${ampelText(e)}</span>` : ''}</span>
-        <span class="meta">${escHtml(loc)}<span class="sep">·</span>${fmtDateTime(e.createdAt)}</span></span>
+      <span class="body"><span class="top"><span class="hz">${escHtml(h.name)}</span></span>
+        <span class="meta">${e.ampel ? `<span class="chip ${e.ampel}">${ampelText(e)}</span> ` : ''}${escHtml(loc)}<span class="sep">·</span>${fmtDateTime(e.createdAt)}</span></span>
     </button>`;
   }).join('');
   box.querySelectorAll('.entry').forEach(b => b.onclick = () => openDetail(b.dataset.id));
@@ -829,12 +836,13 @@ function detailRows(e) {
   const a = e.auto || {}; const rows = [];
   const add = (k, v) => { if (v != null && v !== '') rows.push([k, v]); };
   add('Region', e.region); add('Gebiet / Name', e.area);
-  if (a.lat != null) add('Standort', `${a.lat.toFixed(5)}, ${a.lon.toFixed(5)}${a.accuracy ? ' (±' + Math.round(a.accuracy) + ' m)' : ''} · ${a.locSource || ''}`);
-  add('Höhe', a.ele != null ? a.ele + ' m' + (a.eleStatus === 'manual' ? ' · manuell' : '') : null);
-  if (a.temp != null) add('Wetter', `${wmoText(a.wcode)} · ${a.temp} °C · Wind ${a.wind ?? '–'} km/h ${compass(a.windDir)} (Böen ${a.gust ?? '–'}) · ${a.cloud ?? '–'} % · ${a.precip ?? 0} mm${a.wxStatus === 'manual' ? ' · manuell' : (a.wxTs ? ' · Open-Meteo ' + fmtTime(a.wxTs) : '')}`);
-  add('Nullgradgrenze', a.freezing != null ? a.freezing + ' m' : null);
+  if (hatOrt(a)) add('Standort', `${a.lat.toFixed(5)}, ${a.lon.toFixed(5)}${a.accuracy ? ' (±' + Math.round(a.accuracy) + ' m)' : ''} · ${a.locSource || ''}`);
+  add('Höhe', a.ele != null ? de(a.ele) + ' m' + (a.eleStatus === 'manual' ? ' · manuell' : '') : null);
+  const wetter = [a.wcode != null ? wmoText(a.wcode) : '', a.temp != null ? `${de(a.temp)} °C` : '', a.wind != null ? `Wind ${de(a.wind)}\u00A0km/h ${compass(a.windDir)}`.trim() : '', ...wetterRest(a)].filter(Boolean);
+  if (wetter.length) add('Wetter', wetter.join(' · ') + (a.wxStatus === 'manual' ? ' · manuell' : (a.wxTs ? ' · Open-Meteo ' + fmtTime(a.wxTs) : '')));
+  add('Nullgradgrenze', a.freezing != null ? de(a.freezing) + ' m' : null);
   add('Lawinenstufe', a.avyLevel ? `${a.avyLevel} – ${AVY_LABEL[a.avyLevel]}${a.avyRegion ? ' (' + a.avyRegion + ')' : ''}${a.avyPrecise ? '' : ' · grob'}${a.avySrc && a.avyStatus !== 'manual' ? ' · ' + a.avySrc : ''}` : (a.avyStatus === 'na' ? 'kein Dienst' + (a.avySrc ? ' (' + a.avySrc + ')' : '') : null));
-  add('Abfluss (Modell)', a.river != null ? a.river + ' m³/s' + (a.rivStatus === 'manual' ? ' · manuell' : ' · GloFAS') : null);
+  add('Abfluss (Modell)', a.river != null ? de(a.river) + ' m³/s' + (a.rivStatus === 'manual' ? ' · manuell' : ' · GloFAS') : null);
   const h = HZ[e.hazard];
   if (h) h.measures.forEach(m => { if (e.measures && e.measures[m[0]] != null && e.measures[m[0]] !== '') { const def = M[m[0]]; add(m[1] || def.label, e.measures[m[0]] + (def.unit ? ' ' + (m[2] || def.unit) : '')); } });
   if (e.zone && e.zone.length >= 3) add('Zone (gezeichnet)', polygonAreaHa(e.zone).toFixed(1) + ' ha');
@@ -920,16 +928,31 @@ async function exportJson() {
   download(new Blob([JSON.stringify(out)], { type: 'application/json' }), `feldbuch_backup_${stamp()}.json`);
   toast(`Backup mit ${all.length} Einträgen erstellt`);
 }
+// Ein Backup kann von anderen kommen: nur bekannte Formen übernehmen, bevor etwas davon in die Seite gelangt
+const zahl = v => (v == null || v === '' || typeof v === 'object' || !isFinite(v) ? null : Number(v));
+const text = v => (v == null || typeof v === 'object' ? '' : String(v));
+function saubererEintrag(e) {
+  const a = { ...blankAuto(), ...(e.auto || {}) };
+  ['lat','lon','accuracy','ele','temp','wind','gust','windDir','precip','cloud','wcode','freezing','river','avyLevel'].forEach(k => a[k] = zahl(a[k]));
+  ['eleStatus','wxStatus','rivStatus','avyStatus'].forEach(k => { if (!['idle','live','pending','failed','manual','na'].includes(a[k])) a[k] = 'idle'; });
+  a.avyLink = a.avyLink && /^https:\/\/[^"'<>\s]+$/.test(a.avyLink.url) ? { ...a.avyLink, url: a.avyLink.url, name: text(a.avyLink.name) } : null;
+  const zone = Array.isArray(e.zone) ? e.zone.filter(p => Array.isArray(p) && zahl(p[0]) != null && zahl(p[1]) != null).map(p => [zahl(p[0]), zahl(p[1])]) : null;
+  return { ...e, id: /^[\w-]{1,64}$/.test(e.id) ? e.id : uuid(), hazard: Object.hasOwn(HZ, e.hazard) ? e.hazard : HAZARDS[0].id,
+    createdAt: text(e.createdAt), region: text(e.region), area: text(e.area), note: text(e.note),
+    ampel: ['gruen','gelb','rot'].includes(e.ampel) ? e.ampel : '', ampelValue: zahl(e.ampelValue),
+    tags: Array.isArray(e.tags) ? e.tags.map(text) : [], measures: e.measures && typeof e.measures === 'object' ? e.measures : {}, zone, auto: a };
+}
 async function importJson(file) {
   let data; try { data = JSON.parse(await file.text()); } catch (e) { toast('Ungültige JSON-Datei', true); return; }
   const arr = Array.isArray(data) ? data : data.entries; if (!Array.isArray(arr)) { toast('Keine Einträge gefunden', true); return; }
   const existing = new Set((await dbGetAll()).map(e => e.id));
   let added = 0, skipped = 0;
-  for (const e of arr) {
-    if (!e.id) e.id = uuid();
+  for (const roh of arr) {
+    if (!roh || typeof roh !== 'object') continue;
+    const e = saubererEintrag(roh);
     if (existing.has(e.id)) { skipped++; continue; }
     const photos = []; for (const p of (e.photos || [])) { if (!p.dataUrl) continue; try { photos.push({ id:p.id || uuid(), w:p.w, h:p.h, type:p.type || 'image/jpeg', blob: dataURLToBlob(p.dataUrl) }); } catch (err) { console.warn('Foto-Import übersprungen', err); } }
-    e.photos = photos; if (!e.auto) e.auto = blankAuto();
+    e.photos = photos;
     await dbPut(e); existing.add(e.id); added++;
   }
   refreshList(); refreshStats();
@@ -953,7 +976,6 @@ function switchView(v) {
   if (drawing && v !== 'erfassen') endDrawMode();
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('active', s.id === 'view-' + v));
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
-  document.body.dataset.view = v;
   if (v === 'verlauf') refreshList();
   if (v === 'daten') refreshStats();
   if (v === 'erfassen') setTimeout(() => map && map.invalidateSize(), 120);
