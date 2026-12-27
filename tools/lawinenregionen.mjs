@@ -1,12 +1,20 @@
 // Baut lawinenregionen.json: Grenzen der Lawinenwarnregionen im Alpenraum, vereinfacht für die App.
 // Quelle: https://gitlab.com/eaws/eaws-regions (CC0). Vor jeder Wintersaison neu laufen lassen: node tools/lawinenregionen.mjs
-import { writeFileSync } from 'node:fs';
+// Mit Ordner als Argument liest es von dort statt aus dem Netz (Aufbau wie public/ der Quelle).
+import { readFileSync, writeFileSync } from 'node:fs';
 const BASIS = 'https://gitlab.com/eaws/eaws-regions/-/raw/master/public/';
 const GEBIETE = ['AT-02','AT-03','AT-04','AT-05','AT-06','AT-07','AT-08','CH','DE-BY','FR','IT-21','IT-23','IT-25','IT-25-SO-LI','IT-32-BZ','IT-32-TN','IT-34','IT-36','SI'];
 const TOLERANZ = 0.0012;               // Grad, rund 90 bis 130 m
-const hole = async p => { const r = await fetch(BASIS + p); if (!r.ok) throw new Error(p + ' ' + r.status); return r.json(); };
+const hole = async (p, noch = 4) => {
+  if (process.argv[2]) return JSON.parse(readFileSync(`${process.argv[2]}/${p}`, 'utf8'));
+  const r = await fetch(BASIS + p);
+  if (r.status === 429 && noch) { await new Promise(f => setTimeout(f, 1000 * (Number(r.headers.get('retry-after')) || 8))); return hole(p, noch - 1); } // GitLab drosselt
+  if (!r.ok) throw new Error(p + ' ' + r.status); return r.json();
+};
+const AB = '2026-06-01';                // Einträge gibt es erst seit dem Start der App: ältere Grenzen braucht niemand
 const heute = new Date().toLocaleDateString('sv');
-const [namen, ...dateien] = await Promise.all([hole('micro-regions_names/de.json'), ...GEBIETE.map(g => hole(`micro-regions/${g}_micro-regions.geojson.json`))]);
+const namen = await hole('micro-regions_names/de.json'), dateien = [];
+for (const g of GEBIETE) dateien.push(await hole(`micro-regions/${g}_micro-regions.geojson.json`)); // nacheinander, sonst drosselt GitLab
 
 // Douglas-Peucker; Länge auf die Breite der Alpen gestaucht, damit die Toleranz in beide Richtungen gleich ist
 function duenner(p) {
@@ -24,21 +32,25 @@ function duenner(p) {
   return p.filter((_, i) => behalten[i]);
 }
 const ringe = g => (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).flat();
-const roh = dateien.flatMap(d => d.features).filter(f => (f.properties.start_date || '') <= heute && heute < (f.properties.end_date || '9999'))
-  .map(f => ({ id: f.properties.id, name: namen[f.properties.id] || f.properties.id, ringe: ringe(f.geometry) }));
+const roh = dateien.flatMap(d => d.features).filter(f => (f.properties.start_date || '') <= heute && AB < (f.properties.end_date || '9999'))
+  .map(f => ({ id: f.properties.id, name: namen[f.properties.id] || f.properties.id, ringe: ringe(f.geometry), von: f.properties.start_date || '', bis: f.properties.end_date || '' }))
+  // Kleine zuerst: Livigno liegt innerhalb einer größeren Region, die App nimmt den ersten Treffer
+  .map(r => ({ ...r, flaeche: r.ringe.reduce((s, q) => s + Math.abs(q.reduce((f, [x, y], i) => { const [u, v] = q[(i + 1) % q.length]; return f + x * v - u * y; }, 0)), 0) }))
+  .sort((a, b) => a.flaeche - b.flaeche);
 // Ganzzahlen in 1/10000 Grad (rund 10 m), je Ring flach: Länge, Breite, Länge, Breite …
-const regionen = roh.map(r => [r.id, r.name, r.ringe.map(duenner).filter(p => p.length > 3).map(p => p.flatMap(([x, y]) => [Math.round(x * 1e4), Math.round(y * 1e4)]))]);
+const regionen = roh.map(r => [r.id, r.name, r.ringe.map(duenner).filter(p => p.length > 3).map(p => p.flatMap(([x, y]) => [Math.round(x * 1e4), Math.round(y * 1e4)])), r.von, r.bis]);
 
 // Gegenprobe: zufällige Orte in den Originalgrenzen und in den vereinfachten nachschlagen
 const drin = (x, y, rs, n) => { let ja = false; for (const r of rs) for (let i = 0, l = n(r), j = l - 1; i < l; j = i++) { const [xi, yi] = r.p(i), [xj, yj] = r.p(j); if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) ja = !ja; } return ja; };
 const kasten = rs => { let a = [1e9, 1e9, -1e9, -1e9]; for (const r of rs) for (let i = 0; i < r.n; i++) { const [x, y] = r.p(i); a = [Math.min(a[0], x), Math.min(a[1], y), Math.max(a[2], x), Math.max(a[3], y)]; } return a; };
 const A = roh.map(r => { const rs = r.ringe.map(q => ({ n: q.length, p: i => q[i] })); return { id: r.id, rs, k: kasten(rs) }; });
 const B = regionen.map(r => { const rs = r[2].map(q => ({ n: q.length / 2, p: i => [q[2 * i] / 1e4, q[2 * i + 1] / 1e4] })); return { id: r[0], rs, k: kasten(rs) }; });
-const finde = (L, x, y) => L.filter(r => x >= r.k[0] && x <= r.k[2] && y >= r.k[1] && y <= r.k[3] && drin(x, y, r.rs, q => q.n)).map(r => r.id).sort().join();
-let gleich = 0, n = 0;
-for (let i = 0; i < 40000; i++) { const x = 5 + Math.random() * 11.5, y = 43.8 + Math.random() * 4.2, a = finde(A, x, y); if (!a) continue; n++; if (a === finde(B, x, y)) gleich++; }
+const gueltig = new Set(roh.map((r, i) => (r.von <= heute && heute < (r.bis || '9999') ? i : -1)));
+const finde = (L, x, y) => (L.find((r, i) => gueltig.has(i) && x >= r.k[0] && x <= r.k[2] && y >= r.k[1] && y <= r.k[3] && drin(x, y, r.rs, q => q.n)) || {}).id;
+let gleich = 0, n = 0, innen = 0;
+for (let i = 0; i < 40000; i++) { const x = 5 + Math.random() * 11.5, y = 43.8 + Math.random() * 4.2, a = finde(A, x, y); n++; if (a) innen++; if (a === finde(B, x, y)) gleich++; }
 const anteil = gleich / n;
 const text = JSON.stringify({ quelle: 'EAWS Regions, CC0, gitlab.com/eaws/eaws-regions', stand: heute, regionen });
-console.log(`${regionen.length} Regionen, ${(text.length / 1024).toFixed(0)} kB, gleiche Region an ${(anteil * 100).toFixed(2)} % von ${n} Orten`);
-if (anteil < 0.98) { console.error('Zu ungenau, Datei nicht geschrieben'); process.exit(1); }
+console.log(`${regionen.length} Regionen, ${(text.length / 1024).toFixed(0)} kB, gleiche Region an ${(anteil * 100).toFixed(2)} % von ${n} Orten, davon ${innen} in einer Region`);
+if (!(anteil > 0.99 && innen > 10000)) { console.error('Zu ungenau, Datei nicht geschrieben'); process.exit(1); }
 writeFileSync(new URL('../lawinenregionen.json', import.meta.url), text);

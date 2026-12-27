@@ -223,7 +223,7 @@ async function shot(name, sessionId) { const r = await rpc('Page.captureScreensh
       Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>false});
       window.dispatchEvent(new Event('offline'));
       newDraft(); draft.auto.lat=46.0; draft.auto.lon=7.75; draft.auto.locSource='manuell'; draft.auto.locTs=new Date().toISOString();
-      await enrichObj(draft.auto, false);
+      await enrichObj(draft.auto, draft.createdAt);
       window.__offId = draft.id; await dbPut(draft);
       return JSON.stringify({wx:draft.auto.wxStatus, ele:draft.auto.eleStatus, riv:draft.auto.rivStatus, avy:draft.auto.avyStatus, badge: document.getElementById('netBadge').textContent.trim()});
     `, sid);
