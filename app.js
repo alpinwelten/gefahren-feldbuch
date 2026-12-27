@@ -412,7 +412,11 @@ async function saveTiles() {
 const WX_WERTE = 'temperature_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation,cloud_cover,weather_code,freezing_level_height';
 // Liegt der Eintrag über 30 Minuten zurück, zählt die damalige Stunde, sonst das aktuelle Wetter
 const WX_TAGE = 90; // weiter reicht Open-Meteo nicht zurück
-const holeNetz = u => fetch(u, { signal: AbortSignal.timeout(20000) }); // im Funkloch hängt eine Abfrage sonst minutenlang
+// Im Funkloch hängt eine Abfrage sonst minutenlang. AbortSignal.timeout fehlt auf iOS vor 16.
+function holeNetz(u, ms = 20000) {
+  const c = new AbortController(); setTimeout(() => c.abort(), ms); // läuft weiter, damit auch ein stockender Download endet
+  return fetch(u, { signal: c.signal });
+}
 const omJson = async (u, was) => { const r = await holeNetz(u); if (!r.ok) throw new Error(was + ' ' + r.status); return r.json(); };
 async function fetchForecast(lat, lon, wann) {
   const t = new Date(wann), alter = Date.now() - t, damals = alter > 18e5;
@@ -489,7 +493,7 @@ const avyDienst = id => { const [, name, url] = AVY_DIENSTE.find(d => id.startsW
 // Ring = Länge, Breite im Wechsel, in 1/10000 Grad (tools/lawinenregionen.mjs)
 let _regionen = null, regionenListe = null;
 function ladeRegionen() {
-  return _regionen || (_regionen = fetch('lawinenregionen.json').then(r => { if (!r.ok) throw new Error('Regionen ' + r.status); return r.json(); })
+  return _regionen || (_regionen = holeNetz('lawinenregionen.json', 60000).then(r => { if (!r.ok) throw new Error('Regionen ' + r.status); return r.json(); })
     .then(j => (regionenListe = j.regionen)).catch(e => { _regionen = null; throw e; }));
 }
 function inRingen(x, y, ringe) {
@@ -569,7 +573,8 @@ function verwerfeFremdeWerte(a, wann) {
       || (g === 'riv' && tagUtc(wann) !== tagUtc(s[2]))
       || (g === 'avy' && tagVon(wann) !== tagVon(s[2]))
       // Die Grenze zur Nachbarregion kann näher liegen als 300 m
-      || (g === 'avy' && a.avyRegionId && regionenListe && (regionAm(regionenListe, a.lat, a.lon, tagVon(wann)) || [])[0] !== a.avyRegionId);
+      || (g === 'avy' && (a.avyRegionId || a.avyStatus === 'na') && regionenListe && !inNorwegen(a.lat, a.lon)
+        && ((regionAm(regionenListe, a.lat, a.lon, tagVon(wann)) || [])[0] || null) !== (a.avyRegionId || null));
     if (fremd) leereGruppe(a, g, 'pending');
   }
 }
@@ -589,7 +594,11 @@ async function enrichObj(a, wann = nowISO()) {
       const w = await fetchForecast(lat, lon, wann);
       if (gilt('ele')) { a.ele = num(w.ele, 0); fertig('ele', a.ele != null ? 'live' : 'na'); }
       if (!gilt('wx')) return;
-      if (w.zuAlt) { fertig('wx', 'na'); a.wxTs = nowISO(); return; }
+      if (w.zuAlt) { // vorhandene Werte bleiben, Fehlendes ist endgültig nicht mehr abrufbar
+        if (a.wxStatus === 'live') return;
+        if (a.wxStatus === 'manual') a.wxTs = wann;
+        fertig('wx', 'na'); return;
+      }
       const neu = { temp: num(w.temp), wind: num(w.wind), gust: num(w.gust), windDir: w.windDir, precip: num(w.precip), cloud: num(w.cloud, 0), wcode: w.wcode, freezing: num(w.freezing, 0) };
       WX_FELDER.forEach(f => { if (!vonHand(a, f)) a[f] = neu[f]; });
       a.wxTs = w.ts; fertig('wx', 'live');
@@ -613,14 +622,20 @@ async function enrichObj(a, wann = nowISO()) {
   verwerfeFremdeWerte(a, wann); // Ort inzwischen über eine Regionsgrenze gerückt?
   return true;
 }
-// Serialisiert: nie zwei Anreicherungen desselben Entwurfs gleichzeitig (verhindert Race)
-let enriching = false, enrichQueued = false;
-async function enrichDraft() {
-  if (!draft) return;
-  if (enriching) { enrichQueued = true; return; }
-  enriching = true;
-  try { await enrichObj(draft.auto, draft.createdAt); }
-  finally { enriching = false; renderAuto(); if (enrichQueued) { enrichQueued = false; enrichDraft(); } }
+// Je Entwurf läuft nur ein Abruf; ändert sich dabei etwas, folgt genau ein weiterer.
+// Ein neuer Entwurf wartet nicht auf den vielleicht hängenden Abruf des vorigen.
+const abrufe = new WeakMap(); // Entwurf -> { nochmal, ende }
+function enrichDraft() {
+  const d = draft; if (!d) return Promise.resolve();
+  const laufend = abrufe.get(d);
+  if (laufend) { laufend.nochmal = true; return laufend.ende; }
+  const lauf = { nochmal: false }; abrufe.set(d, lauf);
+  lauf.ende = (async () => {
+    try {
+      do { lauf.nochmal = false; await enrichObj(d.auto, d.createdAt); if (draft === d) renderAuto(); } while (lauf.nochmal && draft === d);
+    } finally { abrufe.delete(d); }
+  })();
+  return lauf.ende;
 }
 
 /* ============================================================
@@ -697,23 +712,27 @@ function renderAutoEditor() {
   box.innerHTML = html;
   box.querySelectorAll('input[data-k]').forEach(inp => inp.onchange = () => {
     const f = EDIT_FIELDS.find(x => x.k === inp.dataset.k);
-    a[f.k] = inp.value === '' ? null : parseFloat(inp.value);
+    const leer = inp.value === '';
+    a[f.k] = leer ? null : parseFloat(inp.value);
     if (f.loc) {
       locationManual = true;
       if (hatOrt(a)) { ensureMarker(a.lat, a.lon); map.panTo([a.lat, a.lon]); setLocation(a.lat, a.lon, null, 'manuell', true); return; }
       verwerfeFremdeWerte(a, draft.createdAt);
     } else if (f.st === 'wxStatus') { // nur dieses Feld ist von Hand, der Rest des Wetters bleibt automatisch
       if (a.wxStatus !== 'manual') a.hand = {};
-      if (a.hand) a.hand[f.k] = true;
-      a.wxStatus = 'manual';
-    } else if (f.st) a[f.st] = 'manual';
+      if (leer) { // zurück auf automatisch
+        a.hand = Object.fromEntries(WX_FELDER.filter(k => k !== f.k && a[k] != null && vonHand(a, k)).map(k => [k, true]));
+        a.wxStatus = Object.keys(a.hand).length ? 'manual' : 'pending'; a.wxTs = null; enrichDraft();
+      } else { if (a.hand) a.hand[f.k] = true; a.wxStatus = 'manual'; }
+    } else if (f.st) { a[f.st] = leer ? 'pending' : 'manual'; if (leer) enrichDraft(); }
     renderAuto();
   });
   box.querySelector('select[data-avy]').onchange = e => {
     const v = e.target.value;
     a.avyLevel = v ? parseInt(v, 10) : null;
-    a.avyStatus = v ? 'manual' : (a.lat != null ? 'failed' : 'idle');
+    a.avyStatus = v ? 'manual' : (hatOrt(a) ? 'pending' : 'idle');
     a.avyRegion = v ? 'manuell' : null; a.avyRegionId = null;
+    if (!v) enrichDraft();
     renderAuto();
   };
 }
@@ -993,13 +1012,15 @@ async function exportJson() {
 const zahl = v => (v == null || v === '' || typeof v === 'object' || !isFinite(v) ? null : Number(v));
 const text = v => (v == null || typeof v === 'object' ? '' : String(v));
 function saubererEintrag(e) {
-  const a = { ...blankAuto(), ...(e.auto || {}), stand: {}, hand: null, avyRegionId: null };
+  const a = { ...blankAuto(), ...(e.auto || {}), stand: {}, avyRegionId: null };
+  // welche Wetterwerte von Hand sind; ohne Angabe gilt bei „manuell“ das ganze Wetter
+  a.hand = a.hand && typeof a.hand === 'object' ? Object.fromEntries(WX_FELDER.filter(f => a.hand[f] === true).map(f => [f, true])) : null;
   ['lat','lon','accuracy','ele','temp','wind','gust','windDir','precip','cloud','wcode','freezing','river','avyLevel'].forEach(k => a[k] = zahl(a[k]));
   ['eleStatus','wxStatus','rivStatus','avyStatus'].forEach(k => { if (!['idle','live','pending','failed','manual','na'].includes(a[k])) a[k] = 'idle'; });
   a.avyLink = a.avyLink && /^https:\/\/[^"'<>\s]+$/.test(a.avyLink.url) ? { ...a.avyLink, url: a.avyLink.url, name: text(a.avyLink.name) } : null;
   const zone = Array.isArray(e.zone) ? e.zone.filter(p => Array.isArray(p) && zahl(p[0]) != null && zahl(p[1]) != null).map(p => [zahl(p[0]), zahl(p[1])]) : null;
   return { ...e, id: /^[\w-]{1,64}$/.test(e.id) ? e.id : uuid(), hazard: Object.hasOwn(HZ, e.hazard) ? e.hazard : HAZARDS[0].id,
-    createdAt: text(e.createdAt), region: text(e.region), area: text(e.area), note: text(e.note),
+    createdAt: [e.createdAt, e.updatedAt].map(text).find(d => !isNaN(new Date(d))) || nowISO(), region: text(e.region), area: text(e.area), note: text(e.note),
     ampel: ['gruen','gelb','rot'].includes(e.ampel) ? e.ampel : '', ampelValue: zahl(e.ampelValue),
     tags: Array.isArray(e.tags) ? e.tags.map(text) : [], measures: e.measures && typeof e.measures === 'object' ? e.measures : {}, zone, auto: a };
 }

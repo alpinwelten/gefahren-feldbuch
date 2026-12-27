@@ -21,7 +21,7 @@ const holen = async u => {
   return { ok: false, status: 404, json: async () => ({}) };
 };
 const code = teil('const nowISO', '\n') + '\n' + teil('const num =', '\n') + '\n' + teil('const hatOrt', '\n') + '\n' + teil('const AVY_DANGER', '/* ---------- Tile-Layer') + teil('function blankAuto', 'function newDraft')
-  + teil('const WX_WERTE', '/* -- Gebiet/Name') + teil('function haversine', 'async function reverseGeocode') + teil('/* -- Lawinen:', '// Serialisiert') + teil('const WMO =', 'const COMPASS')
+  + teil('const WX_WERTE', '/* -- Gebiet/Name') + teil('function haversine', 'async function reverseGeocode') + teil('/* -- Lawinen:', '// Je Entwurf läuft') + teil('const WMO =', 'const COMPASS')
   + ';return {enrichObj,blankAuto,WMO,regionAm,tagVon,wxOffen,ladeRegionen}';
 const app = new Function('fetch', 'isOnline', code)(holen, () => online);
 let rot = 0; const pruefe = (n, ok, i = '') => { if (!ok) rot++; console.log(`${ok ? 'PASS' : 'FAIL'}  ${n}${i ? '  — ' + i : ''}`); };
@@ -67,6 +67,10 @@ a = await eintrag(47.41, 10.236); const r1 = a.avyRegionId; online = false; awai
 a = await eintrag(...OBERSTDORF, vorTagen(1).toISOString()); online = false; await eintrag(...OBERSTDORF, new Date().toISOString(), a); online = true; pruefe('Gleicher Ort am nächsten Morgen, offline: Werte von gestern weg', a.temp == null && a.avyLevel == null && a.river == null && a.ele === 800 && a.avyStatus === 'pending');
 a = await eintrag(...OBERSTDORF); kaputt = /./; await eintrag(...OBERSTDORF, undefined, a); kaputt = null; pruefe('Kurzer Netzfehler löscht keine gültigen Werte', a.avyLevel === 3 && a.temp === 5 && a.river === 4.2 && a.avyStatus === 'live');
 a = await eintrag(...OBERSTDORF); a.lat = a.lon = null; await app.enrichObj(a); pruefe('Ort gelöscht: automatische Werte weg', leer(a) && a.wxStatus === 'idle');
+
+a = await eintrag(48.1702, 15.7303); const na = a.avyStatus; online = false; await eintrag(48.1686, 15.7303, undefined, a); online = true; pruefe('Offline in eine Warnregion hineingerückt: Stufe vorgemerkt', na === 'na' && a.avyStatus === 'pending', `${na} dann ${a.avyStatus}`);
+const alt = vorTagen(120).toISOString(); a = Object.assign(app.blankAuto(), { temp: 5, wxStatus: 'live', wxTs: alt, avyStatus: 'failed' }); await eintrag(...OBERSTDORF, alt, a); pruefe('Alter Eintrag mit gültigem Wetter behält Wert, Status und Zeit', a.temp === 5 && a.wxStatus === 'live' && a.wxTs === alt, `${a.wxStatus} ${a.wxTs}`);
+for (const tag of ['2026-10-30', '2026-10-31', '2026-11-01']) pruefe(`Nockberge am ${tag}: Region vorhanden`, !!app.regionAm(regionen.regionen, 46.9, 13.8, tag));
 
 // Handwerte
 a = await eintrag(...OBERSTDORF); Object.assign(a, { river: 777, rivStatus: 'manual', avyLevel: 5, avyStatus: 'manual', temp: -7, hand: { temp: true }, wxStatus: 'manual', freezing: 1234, wxTs: null });

@@ -32,11 +32,14 @@ function duenner(p) {
   return p.filter((_, i) => behalten[i]);
 }
 const ringe = g => (g.type === 'Polygon' ? [g.coordinates] : g.coordinates).flat();
-const roh = dateien.flatMap(d => d.features).filter(f => (f.properties.start_date || '') <= heute && AB < (f.properties.end_date || '9999'))
+const roh = dateien.flatMap(d => d.features).filter(f => AB < (f.properties.end_date || '9999'))
   .map(f => ({ id: f.properties.id, name: namen[f.properties.id] || f.properties.id, ringe: ringe(f.geometry), von: f.properties.start_date || '', bis: f.properties.end_date || '' }))
   // Kleine zuerst: Livigno liegt innerhalb einer größeren Region, die App nimmt den ersten Treffer
   .map(r => ({ ...r, flaeche: r.ringe.reduce((s, q) => s + Math.abs(q.reduce((f, [x, y], i) => { const [u, v] = q[(i + 1) % q.length]; return f + x * v - u * y; }, 0)), 0) }))
   .sort((a, b) => a.flaeche - b.flaeche);
+// Laut Quelle ist end_date der erste ungültige Tag, einzelne Einträge nennen aber den letzten gültigen: dann schließt ein Nachfolger erst einen Tag später an
+const plusTag = d => new Date(Date.parse(d) + 864e5).toISOString().slice(0, 10), anfaenge = new Set(roh.map(r => r.id.slice(0, 5) + r.von));
+for (const r of roh) if (r.bis && !anfaenge.has(r.id.slice(0, 5) + r.bis) && anfaenge.has(r.id.slice(0, 5) + plusTag(r.bis))) r.bis = plusTag(r.bis);
 // Ganzzahlen in 1/10000 Grad (rund 10 m), je Ring flach: Länge, Breite, Länge, Breite …
 const regionen = roh.map(r => [r.id, r.name, r.ringe.map(duenner).filter(p => p.length > 3).map(p => p.flatMap(([x, y]) => [Math.round(x * 1e4), Math.round(y * 1e4)])), r.von, r.bis]);
 
@@ -45,12 +48,18 @@ const drin = (x, y, rs, n) => { let ja = false; for (const r of rs) for (let i =
 const kasten = rs => { let a = [1e9, 1e9, -1e9, -1e9]; for (const r of rs) for (let i = 0; i < r.n; i++) { const [x, y] = r.p(i); a = [Math.min(a[0], x), Math.min(a[1], y), Math.max(a[2], x), Math.max(a[3], y)]; } return a; };
 const A = roh.map(r => { const rs = r.ringe.map(q => ({ n: q.length, p: i => q[i] })); return { id: r.id, rs, k: kasten(rs) }; });
 const B = regionen.map(r => { const rs = r[2].map(q => ({ n: q.length / 2, p: i => [q[2 * i] / 1e4, q[2 * i + 1] / 1e4] })); return { id: r[0], rs, k: kasten(rs) }; });
-const gueltig = new Set(roh.map((r, i) => (r.von <= heute && heute < (r.bis || '9999') ? i : -1)));
-const finde = (L, x, y) => (L.find((r, i) => gueltig.has(i) && x >= r.k[0] && x <= r.k[2] && y >= r.k[1] && y <= r.k[3] && drin(x, y, r.rs, q => q.n)) || {}).id;
+const gilt = (i, tag) => roh[i].von <= tag && tag < (roh[i].bis || '9999');
+const finde = (L, x, y, tag = heute) => (L.find((r, i) => gilt(i, tag) && x >= r.k[0] && x <= r.k[2] && y >= r.k[1] && y <= r.k[3] && drin(x, y, r.rs, q => q.n)) || {}).id;
 let gleich = 0, n = 0, innen = 0;
 for (let i = 0; i < 40000; i++) { const x = 5 + Math.random() * 11.5, y = 43.8 + Math.random() * 4.2, a = finde(A, x, y); n++; if (a) innen++; if (a === finde(B, x, y)) gleich++; }
 const anteil = gleich / n;
+// Grenzwechsel: An keinem Stichtag darf Fläche verschwinden, sonst zeigt die App dort „kein Dienst“
+const orte = Array.from({ length: 4000 }, () => [5 + Math.random() * 11.5, 43.8 + Math.random() * 4.2]);
+const deckung = tag => orte.filter(([x, y]) => finde(B, x, y, tag)).length, soll = deckung(heute);
+const tage = [...new Set(roh.flatMap(r => [r.von, r.bis]).filter(d => d > AB).flatMap(d => [new Date(Date.parse(d) - 864e5).toISOString().slice(0, 10), d]))].sort();
+const luecken = tage.map(d => [d, deckung(d)]).filter(([, k]) => k < soll * 0.995);
+console.log(`Stichtage ${tage.join(' ')}; Lücken: ${luecken.map(l => l.join(': ')).join(', ') || 'keine'} (Soll ${soll})`);
 const text = JSON.stringify({ quelle: 'EAWS Regions, CC0, gitlab.com/eaws/eaws-regions', stand: heute, regionen });
 console.log(`${regionen.length} Regionen, ${(text.length / 1024).toFixed(0)} kB, gleiche Region an ${(anteil * 100).toFixed(2)} % von ${n} Orten, davon ${innen} in einer Region`);
-if (!(anteil > 0.99 && innen > 10000)) { console.error('Zu ungenau, Datei nicht geschrieben'); process.exit(1); }
+if (!(anteil > 0.99 && innen > 10000) || luecken.length) { console.error('Zu ungenau, Datei nicht geschrieben'); process.exit(1); }
 writeFileSync(new URL('../lawinenregionen.json', import.meta.url), text);

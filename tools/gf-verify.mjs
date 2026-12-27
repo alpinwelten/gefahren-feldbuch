@@ -76,7 +76,7 @@ async function shot(name, sessionId) { const r = await rpc('Page.captureScreensh
     // 2) Geolocation + Auto-Abrufe (echtes Netz)
     await evalJs(`if(startGps)startGps();`, sid);
     let auto = {};
-    for (let i = 0; i < 16; i++) { await sleep(1000); auto = JSON.parse(await evalJs(`const a=draft.auto; return JSON.stringify({lat:a.lat,lon:a.lon,ele:a.ele,temp:a.temp,freezing:a.freezing,river:a.river,wx:a.wxStatus,riv:a.rivStatus,avy:a.avyStatus,avyLvl:a.avyLevel,avySrc:a.avySrc});`, sid)); if (auto.lat != null && auto.wxStatus !== 'idle' && auto.wx !== 'idle' && auto.riv !== 'idle' && auto.avy !== 'idle') break; }
+    for (let i = 0; i < 25; i++) { await sleep(1000); auto = JSON.parse(await evalJs(`const a=draft.auto; return JSON.stringify({lat:a.lat,lon:a.lon,ele:a.ele,temp:a.temp,freezing:a.freezing,river:a.river,wx:a.wxStatus,riv:a.rivStatus,avy:a.avyStatus,avyLvl:a.avyLevel,avySrc:a.avySrc});`, sid)); if (auto.lat != null && ![auto.wx, auto.riv, auto.avy].some(st => st === 'idle' || st === 'pending')) break; }
     check('GPS-Standort gesetzt', auto.lat != null, `lat=${auto.lat}, lon=${auto.lon}`);
     check('Höhe automatisch (Open-Meteo DEM)', auto.ele != null, 'ele=' + auto.ele + ' m');
     check('Wetter automatisch', auto.temp != null && auto.wx === 'live', `temp=${auto.temp}°C, status=${auto.wx}`);
