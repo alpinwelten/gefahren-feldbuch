@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=5">
+<meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#006064">
 <meta name="description" content="Digitales Feldbuch für objektive Gebirgs- und Polargefahren – online und offline, Daten bleiben auf dem Gerät.">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -15,15 +16,32 @@
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body data-view="erfassen">
+
+<!-- Ein Symbolsatz für die ganze App, benutzt über <use href="#i-…"> -->
+<svg hidden aria-hidden="true">
+  <symbol id="i-ort" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle class="voll" cx="12" cy="12" r="2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3"/></symbol>
+  <symbol id="i-zone" viewBox="0 0 24 24"><path d="M5 8.5 13 4l6.5 6-3 9L6 18z"/><circle class="voll" cx="5" cy="8.5" r="1.7"/><circle class="voll" cx="13" cy="4" r="1.7"/><circle class="voll" cx="19.5" cy="10" r="1.7"/><circle class="voll" cx="16.5" cy="19" r="1.7"/><circle class="voll" cx="6" cy="18" r="1.7"/></symbol>
+  <symbol id="i-alle" viewBox="0 0 24 24"><path d="M9 3.5a5 5 0 0 1 5 5c0 3.6-5 8.5-5 8.5s-5-4.9-5-8.5a5 5 0 0 1 5-5z"/><circle class="voll" cx="9" cy="8.5" r="1.6"/><path d="M16.5 7.2a4 4 0 0 1 3.5 4c0 3.6-5 8.8-5 8.8l-1.8-2"/></symbol>
+  <symbol id="i-laden" viewBox="0 0 24 24"><path d="M12 3.5v11M7.5 10.5 12 15l4.5-4.5M4 16.5v4h16v-4"/></symbol>
+  <symbol id="i-neu" viewBox="0 0 24 24"><path d="M12 4.5v15M4.5 12h15"/></symbol>
+  <symbol id="i-liste" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><circle class="voll" cx="4.8" cy="6" r="1.4"/><circle class="voll" cx="4.8" cy="12" r="1.4"/><circle class="voll" cx="4.8" cy="18" r="1.4"/></symbol>
+  <symbol id="i-daten" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle class="voll" cx="12" cy="7.6" r="1.2"/></symbol>
+  <symbol id="i-zu" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-stift" viewBox="0 0 24 24"><path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM13.5 7l3.5 3.5"/></symbol>
+  <symbol id="i-neuladen" viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9M19.5 4v5h-5"/></symbol>
+  <symbol id="i-auf" viewBox="0 0 24 24"><path d="M6 9.5l6 6 6-6"/></symbol>
+  <symbol id="i-kamera" viewBox="0 0 24 24"><path d="M3.5 8h4l1.7-2.8h5.6L16.5 8h4v11.5h-17z"/><circle cx="12" cy="13.3" r="3.7"/></symbol>
+  <symbol id="i-bild" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="1.5"/><path d="M4 17l5-5.5 4 4.5 2.5-2.5 4.5 4.5"/><circle class="voll" cx="15.5" cy="9" r="1.6"/></symbol>
+  <symbol id="i-uhr" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5.3l3.5 2"/></symbol>
+</svg>
 
 <header class="app-header">
-  <span class="logo" aria-hidden="true">
-    <svg width="26" height="26" viewBox="86 62 340 340"><path d="M256 92 404 364H108Z" fill="none" stroke="#FFC01A" stroke-width="30" stroke-linejoin="round"/><path d="M150 356 236 206 276 270 300 236 362 356Z" fill="#FFC01A"/></svg>
-  </span>
+  <img class="logo" src="icons/icon.svg" alt="" width="28" height="28">
   <h1>Gefahren-Feldbuch</h1>
   <span id="netBadge" class="net-badge" aria-live="polite">…</span>
-  <button id="infoBtn" class="icon-btn" title="Hinweise & Datenschutz" aria-label="Hinweise">ℹ︎</button>
+  <button id="infoBtn" class="icon-btn" title="Hinweise & Datenschutz" aria-label="Hinweise"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg></button>
 </header>
 
 <main>
@@ -31,20 +49,20 @@
   <section id="view-erfassen" class="view active" aria-label="Erfassen">
 
     <div id="privacy" class="privacy" hidden>
-      <span><b>Hinweis:</b> Alle Einträge und Fotos bleiben <b>lokal auf diesem Gerät</b> (kein Server). Bei Online-Abruf wird deine <b>Position</b> an Karten-, Wetter- und Lawinendienste gesendet. Geh sparsam mit Personendaten um (erkennbare Personen auf Fotos, Namen).</span>
-      <button id="privacyClose" aria-label="Schließen">×</button>
+      <span>Einträge und Fotos bleiben <b>auf diesem Gerät</b>. Online geht deine <b>Position</b> an Karten-, Wetter- und Lawinendienste. Bitte keine Namen und keine erkennbaren Personen. Mehr unter „Daten“.</span>
+      <button id="privacyClose" aria-label="Schließen"><svg class="ico" aria-hidden="true"><use href="#i-zu"/></svg></button>
     </div>
 
     <div class="map-wrap">
       <div id="map"></div>
-      <div class="map-tools">
-        <button id="btnLocate" title="Mein Standort">◎</button>
-        <button id="btnDraw" title="Zone zeichnen (Stift/Finger)">✎</button>
-        <button id="btnFitEntries" title="Alle Beobachtungen zeigen">◇</button>
-        <button id="btnSaveTiles" title="Aktuellen Ausschnitt offline sichern">⤓</button>
-      </div>
     </div>
-    <span class="map-hint">Tippen setzt den Ort · ◎ GPS · ✎ Zone zeichnen · ◇ alle Beobachtungen · ⤓ Ausschnitt offline. Gespeicherte Beobachtungen erscheinen als ampelfarbene Marker (antippen → Detail).</span>
+    <div class="map-tools" role="group" aria-label="Karte">
+      <button id="btnLocate"><svg class="ico" aria-hidden="true"><use href="#i-ort"/></svg>Mein Ort</button>
+      <button id="btnDraw" aria-pressed="false"><svg class="ico" aria-hidden="true"><use href="#i-zone"/></svg>Zone</button>
+      <button id="btnFitEntries" aria-label="Alle Beobachtungen zeigen"><svg class="ico" aria-hidden="true"><use href="#i-alle"/></svg>Alle</button>
+      <button id="btnSaveTiles" aria-label="Kartenausschnitt offline sichern"><svg class="ico" aria-hidden="true"><use href="#i-laden"/></svg>Offline</button>
+    </div>
+    <p class="map-hint">Auf die Karte tippen setzt den Ort.</p>
     <div id="zoneBar" class="zone-bar" hidden>
       <span id="zoneInfo"></span>
       <button type="button" id="btnZoneClear" class="btn small ghost">Zone löschen</button>
@@ -55,47 +73,47 @@
 
       <div class="now-row">
         <span>Erfasst <span id="nowTs" class="ts">–</span></span>
-        <button type="button" id="btnGps" class="btn small secondary">◎ GPS aktualisieren</button>
       </div>
 
       <!-- Auto-erfasste Werte -->
       <div class="card surface">
         <div class="section-title">Automatisch erfasst</div>
-        <div class="auto-grid">
+        <p class="auto-leer" id="autoLeer">Noch kein Ort gesetzt. Danach füllen sich Höhe, Wetter, Nullgradgrenze, Lawinenstufe und Abfluss von selbst.</p>
+        <div class="auto-grid" id="autoGrid" hidden>
           <div class="auto-item" id="auto-loc">
             <div class="lbl">Standort <span class="pill manual" id="loc-state">–</span></div>
             <div class="val" id="loc-val">–</div>
             <div class="src" id="loc-src"></div>
           </div>
-          <div class="auto-item" id="auto-ele">
-            <div class="lbl">Höhe <span class="pill" id="ele-state">–</span></div>
-            <div class="val" id="ele-val">–</div>
-            <div class="src" id="ele-src"></div>
-          </div>
           <div class="auto-item" id="auto-wx">
-            <div class="lbl">Wetter <span class="pill" id="wx-state">–</span></div>
+            <div class="lbl">Wetter <span class="pill manual" id="wx-state">–</span></div>
             <div class="val" id="wx-val">–</div>
             <div class="src" id="wx-src"></div>
           </div>
+          <div class="auto-item" id="auto-ele">
+            <div class="lbl">Höhe <span class="pill manual" id="ele-state">–</span></div>
+            <div class="val" id="ele-val">–</div>
+            <div class="src" id="ele-src"></div>
+          </div>
           <div class="auto-item" id="auto-frz">
-            <div class="lbl">Nullgradgrenze <span class="pill" id="frz-state">–</span></div>
+            <div class="lbl">Nullgradgrenze <span class="pill manual" id="frz-state">–</span></div>
             <div class="val" id="frz-val">–</div>
             <div class="src" id="frz-src"></div>
           </div>
           <div class="auto-item" id="auto-ava">
-            <div class="lbl">Lawinenstufe <span class="pill" id="ava-state">–</span></div>
+            <div class="lbl">Lawinenstufe <span class="pill manual" id="ava-state">–</span></div>
             <div class="val" id="ava-val">–</div>
             <div class="src" id="ava-src"></div>
           </div>
           <div class="auto-item" id="auto-riv">
-            <div class="lbl">Abfluss-Proxy <span class="pill" id="riv-state">–</span></div>
+            <div class="lbl">Abfluss (Modell) <span class="pill manual" id="riv-state">–</span></div>
             <div class="val" id="riv-val">–</div>
             <div class="src" id="riv-src"></div>
           </div>
         </div>
         <div class="btn-row">
-          <button type="button" id="btnRefetch" class="btn small ghost">↻ Nachladen</button>
-          <button type="button" id="btnAutoEdit" class="btn small ghost" aria-expanded="false">✎ Bearbeiten</button>
+          <button type="button" id="btnRefetch" class="btn small ghost" hidden><svg class="ico" aria-hidden="true"><use href="#i-neuladen"/></svg>Nachladen</button>
+          <button type="button" id="btnAutoEdit" class="btn small ghost" aria-expanded="false"><svg class="ico" aria-hidden="true"><use href="#i-stift"/></svg>Von Hand eintragen</button>
         </div>
         <div id="autoEditor" class="auto-editor" hidden></div>
       </div>
@@ -107,7 +125,7 @@
         <label class="field">
           <span class="lab">Gefahrentyp</span>
           <button type="button" id="hazardPick" class="hazard-pick" aria-haspopup="dialog">
-            <span class="hp-ico" id="hpIco"></span><span class="hp-name" id="hpName">–</span><span class="hp-chev">▾</span>
+            <span class="hp-ico" id="hpIco"></span><span class="hp-name" id="hpName">–</span><span class="hp-chev"><svg class="ico" aria-hidden="true"><use href="#i-auf"/></svg></span>
           </button>
           <select id="hazard" required hidden></select>
         </label>
@@ -134,45 +152,8 @@
 
         <span class="lab" style="font-size:13px;font-weight:600;display:block;margin-bottom:6px;">Fotos</span>
         <div class="photo-row" id="photoRow">
-          <button type="button" class="photo-add" id="btnCamera">
-            <svg class="pa-ico" viewBox="0 0 56 56" aria-hidden="true">
-              <defs>
-                <linearGradient id="camBody" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7d7d82"/><stop offset="1" stop-color="#39393b"/></linearGradient>
-                <radialGradient id="camGlass" cx=".5" cy=".4" r=".62"><stop offset="0" stop-color="#5d5d62"/><stop offset=".6" stop-color="#2b2b2d"/><stop offset="1" stop-color="#1b1b1d"/></radialGradient>
-              </defs>
-              <rect x="2" y="2" width="52" height="52" rx="13.5" fill="url(#camBody)"/>
-              <rect x="10" y="9.5" width="7.5" height="3.6" rx="1.8" fill="#2b2b2d"/>
-              <circle cx="28" cy="29.5" r="12.6" fill="#1b1b1d"/>
-              <circle cx="28" cy="29.5" r="11" fill="url(#camGlass)"/>
-              <circle cx="28" cy="29.5" r="6.6" fill="#0b0b0d"/>
-              <circle cx="28" cy="29.5" r="6.6" fill="none" stroke="#6a6a6f" stroke-width=".8"/>
-              <ellipse cx="23.5" cy="25" rx="3.4" ry="2" fill="#fff" opacity=".22" transform="rotate(-32 23.5 25)"/>
-              <circle cx="44.5" cy="12" r="2" fill="#32ADE6"/>
-            </svg>Kamera
-          </button>
-          <button type="button" class="photo-add" id="btnGallery">
-            <svg class="pa-ico" viewBox="0 0 56 56" aria-hidden="true">
-              <defs>
-                <linearGradient id="pg0" x1=".5" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#FF3B30"/><stop offset=".5" stop-color="#FF3B30" stop-opacity=".9"/><stop offset="1" stop-color="#FF3B30" stop-opacity="0"/></linearGradient>
-                <linearGradient id="pg1" x1=".5" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#FF9500"/><stop offset=".5" stop-color="#FF9500" stop-opacity=".9"/><stop offset="1" stop-color="#FF9500" stop-opacity="0"/></linearGradient>
-                <linearGradient id="pg2" x1=".5" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#FFCC00"/><stop offset=".5" stop-color="#FFCC00" stop-opacity=".9"/><stop offset="1" stop-color="#FFCC00" stop-opacity="0"/></linearGradient>
-                <linearGradient id="pg3" x1=".5" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#34C759"/><stop offset=".5" stop-color="#34C759" stop-opacity=".9"/><stop offset="1" stop-color="#34C759" stop-opacity="0"/></linearGradient>
-                <linearGradient id="pg4" x1=".5" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#00C7BE"/><stop offset=".5" stop-color="#00C7BE" stop-opacity=".9"/><stop offset="1" stop-color="#00C7BE" stop-opacity="0"/></linearGradient>
-                <linearGradient id="pg5" x1=".5" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#32ADE6"/><stop offset=".5" stop-color="#32ADE6" stop-opacity=".9"/><stop offset="1" stop-color="#32ADE6" stop-opacity="0"/></linearGradient>
-                <linearGradient id="pg6" x1=".5" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#5856D6"/><stop offset=".5" stop-color="#5856D6" stop-opacity=".9"/><stop offset="1" stop-color="#5856D6" stop-opacity="0"/></linearGradient>
-                <linearGradient id="pg7" x1=".5" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="#AF52DE"/><stop offset=".5" stop-color="#AF52DE" stop-opacity=".9"/><stop offset="1" stop-color="#AF52DE" stop-opacity="0"/></linearGradient>
-              </defs>
-              <rect x="2" y="2" width="52" height="52" rx="13.5" fill="#fff" stroke="#E6EAEA"/>
-              <ellipse cx="28" cy="16" rx="6.4" ry="11.5" fill="url(#pg0)"/>
-              <ellipse cx="28" cy="16" rx="6.4" ry="11.5" fill="url(#pg1)" transform="rotate(45 28 28)"/>
-              <ellipse cx="28" cy="16" rx="6.4" ry="11.5" fill="url(#pg2)" transform="rotate(90 28 28)"/>
-              <ellipse cx="28" cy="16" rx="6.4" ry="11.5" fill="url(#pg3)" transform="rotate(135 28 28)"/>
-              <ellipse cx="28" cy="16" rx="6.4" ry="11.5" fill="url(#pg4)" transform="rotate(180 28 28)"/>
-              <ellipse cx="28" cy="16" rx="6.4" ry="11.5" fill="url(#pg5)" transform="rotate(225 28 28)"/>
-              <ellipse cx="28" cy="16" rx="6.4" ry="11.5" fill="url(#pg6)" transform="rotate(270 28 28)"/>
-              <ellipse cx="28" cy="16" rx="6.4" ry="11.5" fill="url(#pg7)" transform="rotate(315 28 28)"/>
-            </svg>Galerie
-          </button>
+          <button type="button" class="photo-add" id="btnCamera"><svg class="ico" aria-hidden="true"><use href="#i-kamera"/></svg>Kamera</button>
+          <button type="button" class="photo-add" id="btnGallery"><svg class="ico" aria-hidden="true"><use href="#i-bild"/></svg>Galerie</button>
         </div>
         <input type="file" id="cameraInput" accept="image/*" capture="environment">
         <input type="file" id="photoInput" accept="image/*" multiple>
@@ -207,7 +188,7 @@
   <section id="view-verlauf" class="view" aria-label="Verlauf">
     <div class="list-tools">
       <input type="search" id="search" placeholder="Suchen (Gefahr, Gebiet, Tag …)">
-      <select id="filterHazard" class="btn small ghost" style="min-height:38px;"></select>
+      <select id="filterHazard" aria-label="Nach Gefahr filtern"></select>
     </div>
     <div id="entryList"></div>
   </section>
@@ -256,7 +237,7 @@
 <!-- Foto-Vollbild (Lightbox) -->
 <div class="lightbox" id="lightbox">
   <img id="lightboxImg" alt="Foto groß">
-  <button class="lb-close" id="lbClose" aria-label="Schließen">×</button>
+  <button class="lb-close" id="lbClose" aria-label="Schließen"><svg class="ico" aria-hidden="true"><use href="#i-zu"/></svg></button>
 </div>
 
 <!-- Gefahrentyp-Picker -->
@@ -269,9 +250,9 @@
 </div>
 
 <nav class="tabbar">
-  <button data-view="erfassen" class="active"><span class="ic">＋</span>Erfassen</button>
-  <button data-view="verlauf"><span class="ic">≣</span>Verlauf</button>
-  <button data-view="daten"><span class="ic">⤓</span>Daten</button>
+  <button data-view="erfassen" class="active"><svg class="ico" aria-hidden="true"><use href="#i-neu"/></svg>Erfassen</button>
+  <button data-view="verlauf"><svg class="ico" aria-hidden="true"><use href="#i-liste"/></svg>Verlauf</button>
+  <button data-view="daten"><svg class="ico" aria-hidden="true"><use href="#i-daten"/></svg>Daten</button>
 </nav>
 
 <div class="toast" id="toast" role="status" aria-live="polite"></div>

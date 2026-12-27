@@ -74,7 +74,6 @@ const WMO = {
   85:['Schneeschauer','🌨️'],86:['Starke Schneeschauer','❄️'],95:['Gewitter','⛈️'],96:['Gewitter + Hagel','⛈️'],99:['Schweres Gewitter','⛈️'],
 };
 const wmoText = c => (WMO[c] ? WMO[c][0] : '–');
-const wmoIcon = c => (WMO[c] ? WMO[c][1] : '');
 const COMPASS = ['N','NO','O','SO','S','SW','W','NW'];
 const compass = d => (d == null ? '' : COMPASS[Math.round(d / 45) % 8]);
 
@@ -139,7 +138,8 @@ const nowISO = () => new Date().toISOString();
 const fmtDateTime = iso => { const d = new Date(iso); return d.toLocaleString('de-DE', { day:'2-digit', month:'2-digit', year:'numeric', hour:'2-digit', minute:'2-digit' }); };
 const fmtTime = iso => new Date(iso).toLocaleTimeString('de-DE', { hour:'2-digit', minute:'2-digit' });
 const num = (v, d = 1) => (v == null || v === '' || isNaN(v) ? null : (Math.round(v * 10**d) / 10**d));
-function toast(msg, err) { const t = $('toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : ''); clearTimeout(toast._t); toast._t = setTimeout(() => t.className = 'toast', 2600); }
+const ico = n => `<svg class="ico" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+function toast(msg, err) { const t = $('toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : ''); clearTimeout(toast._t); toast._t = setTimeout(() => t.className = 'toast', err ? 4500 : 2600); }
 const isOnline = () => navigator.onLine;
 
 /* ============================================================
@@ -226,14 +226,16 @@ function setLocation(lat, lon, accuracy, source, manual) {
   maybeReverseGeocode(lat, lon);
 }
 function startGps() {
-  if (!navigator.geolocation) { toast('Keine Geolocation verfügbar', true); return; }
-  toast('GPS …');
+  if (!navigator.geolocation) { toast('Dieses Gerät gibt keinen Standort aus. Ort auf der Karte antippen.', true); return; }
+  toast('Standort wird gesucht …');
   navigator.geolocation.getCurrentPosition(onGps, onGpsErr, { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 });
   if (watchId == null) watchId = navigator.geolocation.watchPosition(onGpsWatch, () => {}, { enableHighAccuracy: true, maximumAge: 5000 });
 }
 function onGps(p) { drawGps(p); setLocation(p.coords.latitude, p.coords.longitude, p.coords.accuracy, 'GPS', false); map.setView([p.coords.latitude, p.coords.longitude], Math.max(map.getZoom(), 14)); }
 function onGpsWatch(p) { drawGps(p); if (!locationManual) setLocation(p.coords.latitude, p.coords.longitude, p.coords.accuracy, 'GPS', false); }
-function onGpsErr(e) { toast('GPS fehlgeschlagen: ' + e.message, true); }
+// Fehlercodes der Geolocation: 1 verweigert, 2 kein Signal, 3 Zeit abgelaufen. Der Browsertext wäre englisch.
+const GPS_FEHLER = { 1: 'Standort nicht freigegeben.', 2: 'Kein GPS-Signal.', 3: 'GPS antwortet nicht.' };
+function onGpsErr(e) { toast(`${GPS_FEHLER[e.code] || 'Standort nicht gefunden.'} Ort auf der Karte antippen.`, true); }
 function drawGps(p) {
   const ll = [p.coords.latitude, p.coords.longitude], acc = p.coords.accuracy || 0;
   if (!gpsCircle) { gpsCircle = L.circle(ll, { radius: acc, color: '#1565C0', fillColor: '#1E88E5', fillOpacity: .12, weight: 1 }).addTo(map);
@@ -307,7 +309,7 @@ function polygonAreaHa(latlngs) {
 function toggleDraw() { drawing ? endDrawMode() : startDrawMode(); }
 function startDrawMode() {
   drawing = true;
-  $('btnDraw').classList.add('active');
+  $('btnDraw').classList.add('active'); $('btnDraw').setAttribute('aria-pressed', 'true');
   map.getContainer().classList.add('drawing');
   map.dragging.disable(); map.doubleClickZoom.disable();
   map.getContainer().addEventListener('pointerdown', drawStart);
@@ -315,7 +317,7 @@ function startDrawMode() {
 }
 function endDrawMode() {
   drawing = false;
-  $('btnDraw').classList.remove('active');
+  $('btnDraw').classList.remove('active'); $('btnDraw').setAttribute('aria-pressed', 'false');
   const c = map.getContainer();
   c.classList.remove('drawing');
   map.dragging.enable(); map.doubleClickZoom.enable();
@@ -587,14 +589,18 @@ function setTile(id, stateId, valId, srcId, status, valHtml, src) {
 function renderAuto() {
   if (!draft) return;
   const a = draft.auto;
+  // Leere Kästen erst zeigen, wenn ein Ort gesetzt oder etwas von Hand eingetragen ist
+  const leer = a.lat == null && !a.avyLevel && EDIT_FIELDS.every(f => a[f.k] == null);
+  $('autoLeer').hidden = !leer; $('autoGrid').hidden = leer; $('btnRefetch').hidden = a.lat == null || a.lon == null;
+  if (!autoEdit) $('btnAutoEdit').innerHTML = ico('stift') + (leer ? 'Von Hand eintragen' : 'Bearbeiten');
   // Standort
-  const loc = a.lat != null ? `${a.lat.toFixed(5)}, ${a.lon.toFixed(5)}` : '–';
+  const loc = a.lat != null && a.lon != null ? `${a.lat.toFixed(5)}, ${a.lon.toFixed(5)}` : '–';
   setTile('auto-loc','loc-state','loc-val','loc-src', a.lat != null ? 'live' : 'idle', loc,
     a.lat != null ? `${a.locSource || ''}${a.accuracy ? ' · ±' + Math.round(a.accuracy) + ' m' : ''} · ${a.locTs ? fmtTime(a.locTs) : ''}` : 'Karte tippen oder GPS');
   // Höhe
   setTile('auto-ele','ele-state','ele-val','ele-src', a.eleStatus, a.ele != null ? `${a.ele} <small>m</small>` : '–', a.eleStatus === 'live' ? 'Open-Meteo (DEM)' : (a.eleStatus === 'manual' ? 'manuell' : ''));
   // Wetter
-  const wx = a.temp != null ? `${wmoIcon(a.wcode)} ${a.temp}<small>°C</small> · ${a.wind != null ? a.wind + '<small> km/h ' + compass(a.windDir) + '</small>' : ''}` : '–';
+  const wx = a.temp != null ? `${a.temp}<small> °C</small> · ${a.wind != null ? a.wind + '<small> km/h ' + compass(a.windDir) + '</small>' : ''}` : '–';
   const wx2 = a.temp != null ? `${wmoText(a.wcode)} · Böen ${a.gust ?? '–'} km/h · ${a.cloud ?? '–'} % · ${a.precip ?? 0} mm` : '';
   setTile('auto-wx','wx-state','wx-val','wx-src', a.wxStatus, wx, (a.wxStatus === 'live' ? 'Open-Meteo · ' : '') + wx2);
   // Nullgradgrenze
@@ -722,7 +728,7 @@ function renderPhotos() {
   draft.photos.forEach((p, i) => {
     const url = URL.createObjectURL(p.blob); _photoUrls.push(url);
     const d = document.createElement('div'); d.className = 'thumb';
-    d.innerHTML = `<img src="${url}" alt="Foto ${i + 1}"><button type="button" class="rm" aria-label="Foto entfernen">×</button>`;
+    d.innerHTML = `<img src="${url}" alt="Foto ${i + 1}"><button type="button" class="rm" aria-label="Foto entfernen">${ico('zu')}</button>`;
     d.querySelector('img').onclick = () => openLightbox(p.blob);
     d.querySelector('.rm').onclick = () => { draft.photos.splice(i, 1); renderPhotos(); };
     row.insertBefore(d, $('btnCamera'));
@@ -773,8 +779,9 @@ function loadFormFromDraft() {
   $('tags').value = (draft.tags || []).join(', ');
   if (draft.ampelValue == null && draft.ampel) draft.ampelValue = ({ gruen: 17, gelb: 50, rot: 83 })[draft.ampel] ?? null;
   setAmpelUI(draft.ampelValue);
+  autoEdit = false;
   renderMeasures(); renderPhotos(); renderAuto(); updateHazardPick(); renderDraftZone();
-  autoEdit = false; $('autoEditor').hidden = true; $('btnAutoEdit').textContent = '✎ Bearbeiten'; $('btnAutoEdit').setAttribute('aria-expanded', 'false');
+  $('autoEditor').hidden = true; $('btnAutoEdit').setAttribute('aria-expanded', 'false');
   $('btnReset').hidden = !editingId;
   $('btnSave').textContent = editingId ? 'Änderungen speichern' : 'Eintrag speichern';
   if (posMarker) { map.removeLayer(posMarker); posMarker = null; }
@@ -802,7 +809,7 @@ function renderList() {
     return hay.includes(q);
   });
   const box = $('entryList');
-  if (!list.length) { box.innerHTML = `<div class="empty-state"><div class="big">≣</div>${_entries.length ? 'Keine Treffer.' : 'Noch keine Einträge.<br>Erfasse deine erste Beobachtung.'}</div>`; return; }
+  if (!list.length) { box.innerHTML = `<div class="empty-state"><div class="big">${ico('liste')}</div>${_entries.length ? 'Keine Treffer.' : 'Noch keine Einträge.<br>Erfasse deine erste Beobachtung.'}</div>`; return; }
   box.innerHTML = list.map(e => {
     const h = HZ[e.hazard] || { icon:'•', name:e.hazard };
     const loc = e.auto && e.auto.lat != null ? `${e.region} · ${e.area || e.auto.lat.toFixed(3) + ',' + e.auto.lon.toFixed(3)}` : (e.area || e.region || '');
@@ -827,7 +834,7 @@ function detailRows(e) {
   if (a.temp != null) add('Wetter', `${wmoText(a.wcode)} · ${a.temp} °C · Wind ${a.wind ?? '–'} km/h ${compass(a.windDir)} (Böen ${a.gust ?? '–'}) · ${a.cloud ?? '–'} % · ${a.precip ?? 0} mm${a.wxStatus === 'manual' ? ' · manuell' : (a.wxTs ? ' · Open-Meteo ' + fmtTime(a.wxTs) : '')}`);
   add('Nullgradgrenze', a.freezing != null ? a.freezing + ' m' : null);
   add('Lawinenstufe', a.avyLevel ? `${a.avyLevel} – ${AVY_LABEL[a.avyLevel]}${a.avyRegion ? ' (' + a.avyRegion + ')' : ''}${a.avyPrecise ? '' : ' · grob'}${a.avySrc && a.avyStatus !== 'manual' ? ' · ' + a.avySrc : ''}` : (a.avyStatus === 'na' ? 'kein Dienst' + (a.avySrc ? ' (' + a.avySrc + ')' : '') : null));
-  add('Abfluss-Proxy', a.river != null ? a.river + ' m³/s' + (a.rivStatus === 'manual' ? ' · manuell' : ' · GloFAS') : null);
+  add('Abfluss (Modell)', a.river != null ? a.river + ' m³/s' + (a.rivStatus === 'manual' ? ' · manuell' : ' · GloFAS') : null);
   const h = HZ[e.hazard];
   if (h) h.measures.forEach(m => { if (e.measures && e.measures[m[0]] != null && e.measures[m[0]] !== '') { const def = M[m[0]]; add(m[1] || def.label, e.measures[m[0]] + (def.unit ? ' ' + (m[2] || def.unit) : '')); } });
   if (e.zone && e.zone.length >= 3) add('Zone (gezeichnet)', polygonAreaHa(e.zone).toFixed(1) + ' ha');
@@ -845,7 +852,7 @@ function openDetail(id) {
     ${e.photos && e.photos.length ? `<div class="detail-photos" id="detailPhotos"></div>` : ''}
     ${e.note ? `<p style="white-space:pre-wrap;margin:.4em 0 .6em">${escHtml(e.note)}</p>` : ''}
     <dl class="kv">${detailRows(e).map(r => `<dt>${escHtml(r[0])}</dt><dd>${escHtml(r[1])}</dd>`).join('')}</dl>
-    ${pending ? '<p class="hint">⏳ Einige Online-Werte sind als „nachzuladen" markiert – werden bei Verbindung ergänzt.</p>' : ''}
+    ${pending ? '<p class="hint">' + ico('uhr') + ' Einige Online-Werte sind als „nachzuladen" markiert – werden bei Verbindung ergänzt.</p>' : ''}
     ${linkHtml}
     <div class="btn-row" style="margin-top:14px">
       <button class="btn danger" id="btnDel">Löschen</button>
@@ -946,6 +953,7 @@ function switchView(v) {
   if (drawing && v !== 'erfassen') endDrawMode();
   document.querySelectorAll('.view').forEach(s => s.classList.toggle('active', s.id === 'view-' + v));
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+  document.body.dataset.view = v;
   if (v === 'verlauf') refreshList();
   if (v === 'daten') refreshStats();
   if (v === 'erfassen') setTimeout(() => map && map.invalidateSize(), 120);
@@ -979,14 +987,13 @@ async function syncPending() {
    ============================================================ */
 function bindUI() {
   document.querySelectorAll('.tabbar button').forEach(b => b.onclick = () => switchView(b.dataset.view));
-  $('btnGps').onclick = startGps;
   $('btnLocate').onclick = startGps;
   $('btnDraw').onclick = toggleDraw;
   $('btnZoneClear').onclick = clearZone;
   $('btnFitEntries').onclick = fitEntries;
   $('btnSaveTiles').onclick = saveTiles;
   $('btnRefetch').onclick = async () => { if (!isOnline()) { toast('Offline – Werte werden später nachgeladen', true); return; } toast('Lade Online-Werte …'); await enrichObj(draft.auto, true); renderAuto(); toast('Online-Werte aktualisiert'); };
-  $('btnAutoEdit').onclick = () => { autoEdit = !autoEdit; $('autoEditor').hidden = !autoEdit; $('btnAutoEdit').setAttribute('aria-expanded', String(autoEdit)); $('btnAutoEdit').textContent = autoEdit ? '▾ Schließen' : '✎ Bearbeiten'; if (autoEdit) renderAutoEditor(); };
+  $('btnAutoEdit').onclick = () => { autoEdit = !autoEdit; $('autoEditor').hidden = !autoEdit; $('btnAutoEdit').setAttribute('aria-expanded', String(autoEdit)); if (autoEdit) { $('btnAutoEdit').innerHTML = ico('zu') + 'Schließen'; renderAutoEditor(); } else renderAuto(); };
   $('hazard').onchange = () => { draft.hazard = $('hazard').value; renderMeasures(); updateHazardPick(); };
   $('hazardPick').onclick = openHazardPicker;
   $('hazardOverlay').onclick = e => { if (e.target === $('hazardOverlay')) closeHazardPicker(); };

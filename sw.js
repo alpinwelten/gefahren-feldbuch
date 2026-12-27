@@ -1,5 +1,5 @@
 /* Gefahren-Feldbuch · Service Worker */
-const VERSION = 'v1.10.1';
+const VERSION = 'v1.11.0';
 const CORE = 'gf-core-' + VERSION;
 // Fester Name: offline gesicherte Karten sollen ein App-Update überstehen
 const TILES = 'gf-tiles-v1.9.0';
