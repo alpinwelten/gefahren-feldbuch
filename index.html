@@ -14,7 +14,7 @@
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
-<link rel="stylesheet" href="styles.css?v1.11.0">
+<link rel="stylesheet" href="styles.css?v1.12.0">
 </head>
 <body>
 
@@ -220,9 +220,15 @@
       <p class="hint" style="margin-top:0;line-height:1.5;">
         Alle Einträge/Fotos liegen ausschließlich lokal in diesem Browser (IndexedDB) – nichts wird hochgeladen.
         Bei Online-Abruf wird die <b>Position</b> an OpenStreetMap/OpenTopoMap/Esri/swisstopo (Karten),
-        Open-Meteo (Wetter/Höhe/Abfluss), SLF/avalanche.report/NVE Varsom (Lawine) und
-        OSM Nominatim (Ortsname für Gebiet/Name) gesendet.
+        Open-Meteo (Wetter/Höhe/Abfluss) und OSM Nominatim (Ortsname für Gebiet/Name) gesendet,
+        mit Lawinen-Ebenen auch an die Kartendienste des Bundes (CH) und Südtirols, in Norwegen an NVE Varsom (Lawine).
         Geh sparsam mit personenbezogenen Daten um.
+      </p>
+      <p class="hint" style="line-height:1.5;">
+        <b>Lawinenstufe:</b> höchste Stufe des Tages in der Warnregion des Orts (Stufenliste der europäischen Warndienste
+        über avalanche.report, Regionen von EAWS). Sie ersetzt nicht das Bulletin mit Höhenlage, Hangrichtung und Problem.
+        <b>Wetter, Nullgradgrenze und Abfluss</b> sind Modellwerte, keine Messung am Ort. Nachgeladene Werte gelten für den
+        Zeitpunkt des Eintrags.
       </p>
       <p class="hint" id="appMeta" style="margin-bottom:0;"></p>
     </div>
@@ -258,6 +264,6 @@
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
 <script src="vendor/leaflet/leaflet.js"></script>
-<script src="app.js?v1.11.0"></script>
+<script src="app.js?v1.12.0"></script>
 </body>
 </html>

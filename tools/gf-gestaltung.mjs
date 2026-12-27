@@ -133,6 +133,13 @@ try {
   const u = await js(`newDraft(); loadFormFromDraft(); draft.auto.lat = 47.5; renderAuto(); let n = 0; const alt = dbPut; dbPut = async () => { n++; }; confirm = () => true;
     try { await saveEntry(new Event('submit')); } finally { dbPut = alt; } return { gespeichert: n, text: document.getElementById('toast').textContent };`);
   check('Breite ohne Länge wird nicht gespeichert', u.gespeichert === 0 && /Länge/.test(u.text), JSON.stringify(u));
+  const g = await js(`const alt = '2026-01-02T08:00:00.000Z', wo = { coords: { latitude: 52.5, longitude: 13.4, accuracy: 5 } };
+    editEntry({ id: 'alt', createdAt: alt, hazard: 'lawinen', region: 'Alpen', measures: {}, tags: [], photos: [], auto: { ...blankAuto(), lat: 46, lon: 7 } });
+    onGpsWatch(wo); const fest = [draft.auto.lat, draft.createdAt === alt];
+    newDraft(); draft.createdAt = alt; loadFormFromDraft(); onGpsWatch(wo); const neu = [draft.auto.lat, Date.now() - new Date(draft.createdAt) < 5000];
+    newDraft(); loadFormFromDraft(); return { fest, neu };`);
+  check('Alter Eintrag in Bearbeitung: GPS verschiebt weder Ort noch Zeit', g.fest[0] === 46 && g.fest[1], JSON.stringify(g.fest));
+  check('Neuer Eintrag: „Erfasst“ ist der Zeitpunkt des Orts', g.neu[0] === 52.5 && g.neu[1], JSON.stringify(g.neu));
   const v = await js(`_entries = [{ id: 'kaputt', hazard: HAZARDS[0].id, region: 'Alpen', createdAt: nowISO(), auto: { lat: 47.5, lon: null } }]; renderList(); renderEntriesOnMap(); openDetail('kaputt'); return document.querySelectorAll('.entry').length;`);
   check('Alter Eintrag mit halbem Ort bricht den Verlauf nicht ab', v === 1);
   const imp = await js(`const alt = dbPut, da = []; dbPut = async e => { da.push(JSON.parse(JSON.stringify(e))); }; window.boese = 0; const x = '"><img src=x onerror="window.boese=1">';

@@ -15,9 +15,11 @@ Companion zum Report *„Objektive Gefahren im Hochgebirge und in den Polarregio
 - **Automatisch erfasst** (auto-gefüllt, editierbar, mit Quelle + Zeitstempel):
   - Standort + Höhe (GPS + Open-Meteo-DEM), Datum/Zeit
   - Wetter + Nullgradgrenze (Open-Meteo: Temperatur, Wind/Böen, Niederschlag, Bewölkung, `freezing_level_height`)
-  - Lawinengefahrenstufe der Region (SLF / avalanche.report / NVE Varsom – Region grob aus Position;
-    bei fehlender Quelle/Saison/Antarktis sauberer Fallback auf manuelle Eingabe + Bulletin-Link)
+  - Lawinengefahrenstufe der Warnregion am Tag des Eintrags (Alpenraum: EAWS-Stufenliste von avalanche.report,
+    Region aus `lawinenregionen.json`; Norwegen: NVE Varsom). Höchste Stufe des Tages. Ohne Treffer keine Zahl, nur der
+    Bulletin-Link; nie die Stufe einer anderen Region
   - Flussabfluss-Proxy (Open-Meteo Flood / GloFAS) als Zusatzkontext für Muren/GLOF
+  - Später nachgeladene Werte gelten für Ort und Zeit des Eintrags (Wetter bis rund 90 Tage zurück), nicht für den Moment des Nachladens
   - **Offline** werden Standort + manuelle Felder erfasst; Online-Werte werden als „nachzuladen"
     markiert und automatisch ergänzt, sobald wieder Verbindung besteht.
 - **Pro Eintrag**: Gefahrentyp (12), Region, Gebiet; gefahren­abhängige Maße (Volumen, Auslauf,
@@ -32,7 +34,8 @@ Companion zum Report *„Objektive Gefahren im Hochgebirge und in den Polarregio
 
 - Alle Einträge und Fotos liegen **ausschließlich lokal** im Browser (IndexedDB). Es wird nichts an einen Server gesendet.
 - Bei jedem Online-Abruf wird die **Position** an Karten- (OSM/OpenTopoMap/Esri/swisstopo),
-  Wetter- (Open-Meteo) und Lawinendienste (SLF/avalanche.report/NVE) übermittelt.
+  Wetter- (Open-Meteo) und Ortsnamensdienste (OSM Nominatim) übermittelt, in Norwegen auch an NVE Varsom.
+  Im Alpenraum bestimmt die App die Lawinenregion selbst auf dem Gerät.
 - Sparsam mit personenbezogenen Daten umgehen (erkennbare Personen auf Fotos, Namen).
 - Keine Tracker, keine Pflicht-API-Keys, keine kostenpflichtigen Dienste.
 
@@ -78,6 +81,8 @@ styles.css              Klar-Layout
 app.js                  Logik (Karte, Auto-Erfassung, IndexedDB, Export/Import)
 sw.js                   Service-Worker (Offline-Cache)
 manifest.webmanifest    PWA-Manifest
+lawinenregionen.json    Grenzen der Lawinenwarnregionen (EAWS Regions, CC0), gebaut mit tools/lawinenregionen.mjs;
+                        vor jeder Wintersaison neu bauen
 icons/                  App-Icons (SVG + PNG, inkl. maskable)
 vendor/leaflet/         Leaflet 1.9.4 (lokal eingebunden, kein CDN)
 ```
@@ -87,5 +92,5 @@ Es werden **keine Beobachtungsdaten** im Repo gespeichert – das Repo enthält 
 ## Quellen / Lizenz
 
 Karten: © OpenStreetMap-Mitwirkende, © OpenTopoMap (CC-BY-SA), © Esri (World Imagery), © swisstopo.
-Daten: Open-Meteo (CC BY 4.0), SLF/WhiteRisk, avalanche.report (EAWS/ALBINA), NVE Varsom. Leaflet (BSD-2).
+Daten: Open-Meteo (CC BY 4.0), avalanche.report (EAWS/ALBINA), EAWS Regions (CC0), NVE Varsom. Leaflet (BSD-2).
 App-Code: zur freien Nutzung durch den Autor.

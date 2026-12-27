@@ -1,5 +1,5 @@
 /* Gefahren-Feldbuch · Service Worker */
-const VERSION = 'v1.11.0';
+const VERSION = 'v1.12.0';
 const CORE = 'gf-core-' + VERSION;
 // Fester Name: offline gesicherte Karten sollen ein App-Update überstehen
 const TILES = 'gf-tiles-v1.9.0';
@@ -11,6 +11,7 @@ const SHELL = [
   // Mit Version, passend zu index.html: Sonst mischt ein Update die neue Seite mit dem alten Skript aus dem Speicher
   './styles.css?' + VERSION,
   './app.js?' + VERSION,
+  './lawinenregionen.json',
   './manifest.webmanifest',
   './vendor/leaflet/leaflet.js',
   './vendor/leaflet/leaflet.css',
@@ -27,7 +28,7 @@ const SHELL = [
 ];
 
 const TILE_HOSTS = ['tile.opentopomap.org', 'server.arcgisonline.com', 'tile.openstreetmap.org', 'wmts.geo.admin.ch', 'geoservices2.civis.bz.it'];
-const API_HOSTS = ['api.open-meteo.com', 'flood-api.open-meteo.com', 'aws.slf.ch', 'static.avalanche.report', 'api.avalanche.report', 'api01.nve.no', 'nominatim.openstreetmap.org'];
+const API_HOSTS = ['api.open-meteo.com', 'flood-api.open-meteo.com', 'static.avalanche.report', 'api01.nve.no', 'nominatim.openstreetmap.org'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CORE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))) // am Browser-Zwischenspeicher vorbei, sonst landet eine alte Seite im neuen Cache

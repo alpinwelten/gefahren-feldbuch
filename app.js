@@ -71,7 +71,7 @@ const WMO = {
   56:['Gefr. Niesel','🌧️'],57:['Gefr. Niesel','🌧️'],61:['Leichter Regen','🌦️'],63:['Regen','🌧️'],65:['Starker Regen','🌧️'],
   66:['Gefr. Regen','🌧️'],67:['Gefr. Regen','🌧️'],71:['Leichter Schnee','🌨️'],73:['Schnee','🌨️'],75:['Starker Schnee','❄️'],
   77:['Schneegriesel','🌨️'],80:['Regenschauer','🌦️'],81:['Schauer','🌧️'],82:['Starke Schauer','🌧️'],
-  85:['Schneeschauer','🌨️'],86:['Starke Schneeschauer','❄️'],95:['Gewitter','⛈️'],96:['Gewitter + Hagel','⛈️'],99:['Schweres Gewitter','⛈️'],
+  85:['Schneeschauer','🌨️'],86:['Starke Schneeschauer','❄️'],95:['Gewitter','⛈️'],96:['Gewitter + Hagel','⛈️'],99:['Gewitter + starker Hagel','⛈️'],
 };
 const wmoText = c => (WMO[c] ? WMO[c][0] : '–');
 const COMPASS = ['N','NO','O','SO','S','SW','W','NW'];
@@ -141,6 +141,7 @@ const num = (v, d = 1) => (v == null || v === '' || isNaN(v) ? null : (Math.roun
 const ico = n => `<svg class="ico" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 function toast(msg, err) { const t = $('toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : ''); clearTimeout(toast._t); toast._t = setTimeout(() => t.className = 'toast', err ? 4500 : 2600); }
 const de = v => v.toLocaleString('de-DE');
+const GROB = ' · Höchstwert eines großen Gebiets, nicht dieses Orts'; // nur Einträge bis v1.11
 const hatOrt = a => !!a && a.lat != null && a.lon != null;
 const isOnline = () => navigator.onLine;
 
@@ -160,12 +161,12 @@ function blankAuto() {
   return { lat:null, lon:null, accuracy:null, locSource:null, locTs:null,
     ele:null, eleStatus:'idle', temp:null, wind:null, gust:null, windDir:null, precip:null, cloud:null, wcode:null, wxStatus:'idle', wxTs:null,
     freezing:null, river:null, rivStatus:'idle', rivTs:null,
-    avyLevel:null, avyRegion:null, avySrc:null, avyUrl:null, avyPrecise:false, avyStatus:'idle', avyLink:null };
+    avyLevel:null, avyRegion:null, avySrc:null, avyUrl:null, avyPrecise:false, avyStatus:'idle', avyLink:null, werteOrt:null };
 }
 function newDraft() {
   draft = { id: uuid(), createdAt: nowISO(), updatedAt: nowISO(), hazard: HAZARDS[0].id, region: 'Alpen',
     area:'', measures:{}, note:'', ampel:'', ampelValue: null, tags:[], photos:[], zone: null, auto: blankAuto() };
-  editingId = null; autoEdit = false;
+  editingId = null; autoEdit = false; locationManual = false;
 }
 
 /* ============================================================
@@ -214,6 +215,8 @@ function setLocation(lat, lon, accuracy, source, manual) {
   draft.auto.lat = lat; draft.auto.lon = lon;
   draft.auto.accuracy = accuracy != null ? accuracy : draft.auto.accuracy;
   draft.auto.locSource = source; draft.auto.locTs = nowISO();
+  // Die App bleibt oft stunden- oder tagelang offen: „Erfasst“ ist der Zeitpunkt des Orts, nicht der des Öffnens
+  if (!editingId) { draft.createdAt = nowISO(); $('nowTs').textContent = fmtDateTime(draft.createdAt); }
   locationManual = !!manual;
   if (!posMarker) { posMarker = L.marker([lat, lon], { icon: tealIcon, draggable: true }).addTo(map);
     posMarker.on('dragend', ev => { const p = ev.target.getLatLng(); setLocation(p.lat, p.lng, null, 'Karte', true); });
@@ -401,21 +404,27 @@ async function saveTiles() {
 /* ============================================================
    Auto-Erfassung (Online-Abrufe)
    ============================================================ */
-async function fetchForecast(lat, lon) {
-  const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
-    `&current=temperature_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation,cloud_cover,weather_code,freezing_level_height&timezone=auto`;
-  const r = await fetch(url); if (!r.ok) throw new Error('Wetter ' + r.status);
-  const j = await r.json(), c = j.current || {};
-  return { ele: j.elevation, temp: c.temperature_2m, wind: c.wind_speed_10m, gust: c.wind_gusts_10m,
-    windDir: c.wind_direction_10m, precip: c.precipitation, cloud: c.cloud_cover, wcode: c.weather_code,
-    freezing: c.freezing_level_height, ts: c.time || nowISO() };
+const WX_WERTE = 'temperature_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m,precipitation,cloud_cover,weather_code,freezing_level_height';
+// Liegt der Eintrag über 90 Minuten zurück, zählt die damalige Stunde (Open-Meteo reicht rund 90 Tage zurück), sonst das aktuelle Wetter
+async function fetchForecast(lat, lon, wann) {
+  const t = new Date(wann), damals = Date.now() - t > 54e5;
+  const h = new Date(Math.round(t / 36e5) * 36e5).toISOString().slice(0, 16);
+  const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}` +
+    (damals ? `&hourly=${WX_WERTE}&start_hour=${h}&end_hour=${h}&timezone=GMT` : `&current=${WX_WERTE}&timezone=auto`));
+  if (!r.ok) throw new Error('Wetter ' + r.status);
+  const j = await r.json(), q = (damals ? j.hourly : j.current) || {}, c = k => (damals ? (q[k] || [])[0] : q[k]);
+  if (c('temperature_2m') == null) throw new Error('Wetter ohne Werte');
+  return { ele: j.elevation, temp: c('temperature_2m'), wind: c('wind_speed_10m'), gust: c('wind_gusts_10m'),
+    windDir: c('wind_direction_10m'), precip: c('precipitation'), cloud: c('cloud_cover'), wcode: c('weather_code'),
+    freezing: c('freezing_level_height'), ts: damals ? h + 'Z' : (c('time') || nowISO()) };
 }
-async function fetchRiver(lat, lon) {
-  const url = `https://flood-api.open-meteo.com/v1/flood?latitude=${lat}&longitude=${lon}&daily=river_discharge&timezone=auto`;
-  const r = await fetch(url); if (!r.ok) throw new Error('Abfluss ' + r.status);
-  const j = await r.json(), t = (j.daily && j.daily.time) || [], v = (j.daily && j.daily.river_discharge) || [];
-  const today = new Date().toLocaleDateString('sv'); let i = t.indexOf(today); if (i < 0) i = 0;
-  return { value: v[i] != null ? v[i] : null, ts: t[i] || today };
+const tagVon = wann => new Date(wann).toLocaleDateString('sv');
+async function fetchRiver(lat, lon, wann) {
+  const tag = tagVon(wann);
+  const r = await fetch(`https://flood-api.open-meteo.com/v1/flood?latitude=${lat}&longitude=${lon}&daily=river_discharge&start_date=${tag}&end_date=${tag}`);
+  if (!r.ok) throw new Error('Abfluss ' + r.status);
+  const j = await r.json(), v = (j.daily && j.daily.river_discharge) || [];
+  return { value: v[0] != null ? v[0] : null, ts: tag };
 }
 
 /* -- Gebiet/Name aus Position vorschlagen (Reverse-Geocoding, OSM Nominatim, key-frei) -- */
@@ -453,95 +462,94 @@ function maybeReverseGeocode(lat, lon) {
   }, 1200);
 }
 
-/* -- Lawinen: Dienst aus Position grob bestimmen -- */
+/* -- Lawinen: Warnregion des Orts bestimmen, dann deren Stufe am Tag des Eintrags --
+   Nie die Stufe einer anderen Region oder einen Höchstwert zeigen: Ohne Treffer bleibt das Feld leer, mit Verweis zum Bulletin. */
 const inBox = (lat, lon, s, w, n, e) => lat >= s && lat <= n && lon >= w && lon <= e;
-function pickAvy(lat, lon) {
-  if (inBox(lat, lon, 74, 10, 81, 35)) return { type:'nve', name:'NVE Varsom (Svalbard)', link:{ name:'Varsom Svalbard', url:'https://www.varsom.no/en/' } };
-  if (inBox(lat, lon, 58, 4.5, 71.5, 31.5)) return { type:'nve', name:'NVE Varsom', link:{ name:'Varsom', url:'https://www.varsom.no/en/avalanches/avalanche-warnings/' } };
-  if (inBox(lat, lon, 45.8, 5.9, 47.81, 10.5)) return { type:'slf', name:'SLF (CH)', link:{ name:'SLF / WhiteRisk', url:'https://whiterisk.ch/en/conditions' } };
-  if (inBox(lat, lon, 45.7, 10.0, 47.7, 13.0)) return { type:'albina', name:'ALBINA (Euregio)', link:{ name:'avalanche.report', url:'https://avalanche.report/' } };
-  if (inBox(lat, lon, 43.5, 5.0, 46.5, 7.7)) return { type:'static', region:'FR', name:'EAWS Frankreich', link:{ name:'avalanche.report', url:'https://avalanche.report/' } };
-  if (inBox(lat, lon, 47.3, 10.0, 47.75, 13.5)) return { type:'static', region:'DE-BY', name:'EAWS Bayern', link:{ name:'lawinenwarndienst-bayern.de', url:'https://www.lawinenwarndienst-bayern.de/' } };
-  if (inBox(lat, lon, 45.4, 13.4, 46.9, 16.6)) return { type:'static', region:'SI', name:'EAWS Slowenien', link:{ name:'avalanche.report', url:'https://avalanche.report/' } };
-  if (inBox(lat, lon, 44.0, 6.6, 46.7, 14.0)) return { type:'static', region:'IT-25', name:'EAWS Italien (grob)', link:{ name:'avalanche.report', url:'https://avalanche.report/' } };
-  if (inBox(lat, lon, -90, -180, -60, 180)) return { type:'none', name:'Antarktis – kein Lawinendienst', link:null };
-  return { type:'none', name:'Kein Lawinendienst für diese Region', link:{ name:'avalanche.report (EAWS)', url:'https://avalanche.report/' } };
+const AVY_DIENSTE = [
+  ['CH', 'SLF', 'https://whiterisk.ch/de/conditions'],
+  ['AT-07', 'avalanche.report', 'https://avalanche.report/'], ['IT-32', 'avalanche.report', 'https://avalanche.report/'],
+  ['DE-BY', 'Lawinenwarndienst Bayern', 'https://lawinenwarndienst.bayern.de/'],
+  ['AT', 'lawinen.at', 'https://www.lawinen.at/'],
+  ['', 'EAWS', 'https://www.avalanches.org/'],
+];
+const avyDienst = id => { const [, name, url] = AVY_DIENSTE.find(d => id.startsWith(d[0])); return { name, url }; };
+// lawinenregionen.json: [Kennung, Name, Ringe]; Ring = Länge, Breite im Wechsel, in 1/10000 Grad (tools/lawinenregionen.mjs)
+let _regionen = null;
+function ladeRegionen() {
+  return _regionen || (_regionen = fetch('lawinenregionen.json').then(r => { if (!r.ok) throw new Error('Regionen ' + r.status); return r.json(); })
+    .then(j => j.regionen).catch(e => { _regionen = null; throw e; }));
 }
-function caamlMax(json) {
-  let max = 0, regions = [];
-  for (const b of (json.bulletins || [])) {
-    for (const d of (b.dangerRatings || [])) { const n = dangerNum(d.mainValue); if (n > max) max = n; }
-    for (const r of (b.regions || [])) if (r.name) regions.push(r.name);
+function inRingen(x, y, ringe) {
+  let drin = false;
+  for (const p of ringe) for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2)
+    if ((p[i + 1] > y) !== (p[j + 1] > y) && x < (p[j] - p[i]) * (y - p[i + 1]) / (p[j + 1] - p[i + 1]) + p[i]) drin = !drin;
+  return drin;
+}
+function abstandM(lat, lon, ringe) {
+  const mx = 11.132 * Math.cos(lat * Math.PI / 180), my = 11.132; let min = Infinity; // Meter je 1/10000 Grad
+  for (const p of ringe) for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
+    const ax = (p[j] - lon * 1e4) * mx, ay = (p[j + 1] - lat * 1e4) * my, dx = (p[i] - p[j]) * mx, dy = (p[i + 1] - p[j + 1]) * my;
+    const q = dx * dx + dy * dy, t = q ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / q)) : 0;
+    min = Math.min(min, Math.hypot(ax + t * dx, ay + t * dy));
   }
-  return max ? { level: max, region: regions.slice(0, 2).join(', ') || null, precise: false } : null;
+  return min;
 }
-function pointInRing(lat, lon, ring) {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const xi = ring[i][0], yi = ring[i][1], xj = ring[j][0], yj = ring[j][1];
-    if (((yi > lat) !== (yj > lat)) && (lon < (xj - xi) * (lat - yi) / (yj - yi) + xi)) inside = !inside;
+function regionenAm(regionen, lat, lon) {
+  const treffer = regionen.filter(r => inRingen(lon * 1e4, lat * 1e4, r[2]));
+  if (treffer.length) return treffer;
+  // Durch das Vereinfachen entstehen zwischen Nachbarn schmale Lücken: dort gilt die nächste Region
+  const nah = regionen.map(r => [abstandM(lat, lon, r[2]), r]).sort((a, b) => a[0] - b[0])[0];
+  return nah && nah[0] < 300 ? [nah[1]] : [];
+}
+async function fetchAvalanche(lat, lon, wann) {
+  const tag = tagVon(wann);
+  const out = { level:null, region:null, source:null, url:null, precise:false, link:null, na:false };
+  if (inBox(lat, lon, 58, 4.5, 71.5, 31.5) || inBox(lat, lon, 74, 10, 81, 35)) {
+    out.source = 'Varsom (NVE)'; out.link = { name: 'Varsom', url: 'https://www.varsom.no/en/avalanches/avalanche-warnings/' };
+    out.url = `https://api01.nve.no/hydrology/forecast/avalanche/v6.3.0/api/AvalancheWarningByCoordinates/Simple/${lat}/${lon}/2/${tag}/${tag}`;
+    const r = await fetch(out.url); if (!r.ok) return out;
+    for (const x of (await r.json()) || []) { const n = dangerNum(x.DangerLevel); if (n && n > (out.level || 0)) { out.level = n; out.region = x.RegionName; out.precise = true; } }
+    return out;
   }
-  return inside;
-}
-function inGeom(lat, lon, g) {
-  if (!g) return false;
-  if (g.type === 'Polygon') return pointInRing(lat, lon, g.coordinates[0]);
-  if (g.type === 'MultiPolygon') return g.coordinates.some(p => pointInRing(lat, lon, p[0]));
-  return false;
-}
-function slfFromGeojson(geo, lat, lon) {
-  for (const f of (geo.features || [])) {
-    if (!inGeom(lat, lon, f.geometry)) continue;
-    const p = f.properties || {};
-    let raw = p.max_danger_rating ?? p.danger_rating ?? p.dangerRating ?? p.danger ?? p.mainValue ?? p.dangerLevel ??
-      (p.dangerRatings && p.dangerRatings[0] && p.dangerRatings[0].mainValue);
-    const lvl = dangerNum(raw);
-    if (lvl) return { level: lvl, region: p.region_name || p.name || p.label || p.region || null, precise: true };
+  const hier = regionenAm(await ladeRegionen(), lat, lon);
+  if (!hier.length) {
+    out.na = true;
+    if (lat <= -60) out.source = 'Antarktis – kein Lawinendienst';
+    else { out.source = 'Keine Lawinenwarnregion an diesem Ort'; out.link = { name: 'avalanches.org (EAWS)', url: 'https://www.avalanches.org/' }; }
+    return out;
   }
-  return null;
-}
-async function fetchAvalanche(lat, lon) {
-  const svc = pickAvy(lat, lon);
-  const out = { level:null, region:null, source:svc.name, url:null, precise:false, link:svc.link, na:false };
-  if (svc.type === 'none') { out.na = true; return out; }
+  const d = avyDienst(hier[0][0]); out.source = d.name; out.link = d; out.region = hier[0][1];
+  out.url = `https://static.avalanche.report/eaws_bulletins/${tag}/${tag}.ratings.json`;
   try {
-    if (svc.type === 'nve') {
-      const d = new Date().toLocaleDateString('sv');
-      const u = `https://api01.nve.no/hydrology/forecast/avalanche/v6.3.0/api/AvalancheWarningByCoordinates/Simple/${lat}/${lon}/2/${d}/${d}`;
-      const r = await fetch(u); if (!r.ok) throw 0;
-      const a = await r.json(); let mx = 0, reg = null;
-      for (const x of (a || [])) { const n = parseInt(x.DangerLevel, 10); if (n > mx) { mx = n; reg = x.RegionName; } }
-      out.url = u; if (mx >= 1) { out.level = mx; out.region = reg; out.precise = true; }
-    } else if (svc.type === 'slf') {
-      const u = 'https://aws.slf.ch/api/bulletin/caaml/de/geojson';
-      const r = await fetch(u); if (r.ok) { const g = await r.json(); const hit = slfFromGeojson(g, lat, lon); if (hit) { Object.assign(out, hit, { url:u }); } }
-      if (out.level == null) { const r2 = await fetch('https://aws.slf.ch/api/bulletin/caaml/de/json'); if (r2.ok) { const m = caamlMax(await r2.json()); if (m) Object.assign(out, m, { url:'https://aws.slf.ch/api/bulletin/caaml/de/json' }); } }
-    } else if (svc.type === 'albina') {
-      const u = 'https://api.avalanche.report/albina/api/bulletins/latest?lang=de';
-      const r = await fetch(u); if (r.ok) { const j = await r.json(); const arr = j.bulletins ? j : { bulletins: (Array.isArray(j) ? j : []) }; const m = caamlMax(arr); if (m) Object.assign(out, m, { url:u }); }
-    } else if (svc.type === 'static') {
-      for (const off of [0, 1]) {
-        const dt = new Date(Date.now() - off * 86400000).toLocaleDateString('sv');
-        const u = `https://static.avalanche.report/eaws_bulletins/${dt}/${dt}-${svc.region}.json`;
-        const r = await fetch(u); if (r.ok) { const m = caamlMax(await r.json()); if (m) { Object.assign(out, m, { url:u }); break; } }
-      }
-    }
-  } catch (_) { /* fällt unten auf Fallback */ }
+    const r = await fetch(out.url), stufen = r.ok ? (await r.json()).maxDangerRatings || {} : {};
+    for (const [id, name] of hier) { const n = dangerNum(stufen[id]); if (n && n > (out.level || 0)) { out.level = n; out.region = name; out.precise = true; } }
+  } catch (_) { /* keine Stufe, der Verweis zum Bulletin bleibt */ }
   return out;
 }
 
 /* -- Entwurf/Eintrag mit Online-Werten anreichern -- */
-async function enrichObj(a, force) {
+// Werte gehören zu Ort und Zeit: Nach einem Ortswechsel alles Automatische verwerfen, sonst bleibt es am neuen Ort stehen
+function verwerfeFremdeWerte(a) {
+  if (!a.werteOrt || haversine(a.lat, a.lon, a.werteOrt[0], a.werteOrt[1]) < 300) return;
+  const weg = (st, felder) => { if (a[st] === 'manual') return; a[st] = 'idle'; felder.forEach(f => a[f] = null); };
+  weg('eleStatus', ['ele']); weg('rivStatus', ['river', 'rivTs']);
+  weg('wxStatus', ['temp', 'wind', 'gust', 'windDir', 'precip', 'cloud', 'wcode', 'freezing', 'wxTs']);
+  weg('avyStatus', ['avyLevel', 'avyRegion', 'avySrc', 'avyUrl', 'avyLink']);
+  a.werteOrt = null;
+}
+async function enrichObj(a, force, wann = nowISO()) {
   if (a.lat == null || a.lon == null) return false;
+  verwerfeFremdeWerte(a);
   if (!isOnline()) {
     ['ele','wx','riv','avy'].forEach(k => { const key = k + 'Status'; if (a[key] !== 'manual' && a[key] !== 'live') a[key] = 'pending'; });
     return false;
   }
   let changed = false;
+  a.werteOrt = a.werteOrt || [a.lat, a.lon];
   // Wetter + Höhe + Nullgradgrenze
   if (force || (a.wxStatus !== 'manual' && a.eleStatus !== 'manual')) {
     try {
-      const w = await fetchForecast(a.lat, a.lon);
+      const w = await fetchForecast(a.lat, a.lon, wann);
       if (a.eleStatus !== 'manual') { a.ele = num(w.ele, 0); a.eleStatus = 'live'; }
       if (a.wxStatus !== 'manual') { a.temp = num(w.temp); a.wind = num(w.wind); a.gust = num(w.gust); a.windDir = w.windDir; a.precip = num(w.precip); a.cloud = num(w.cloud, 0); a.wcode = w.wcode; a.freezing = num(w.freezing, 0); a.wxStatus = 'live'; a.wxTs = w.ts; }
       changed = true;
@@ -549,17 +557,17 @@ async function enrichObj(a, force) {
   }
   // Abfluss (nur als 'live' werten, wenn wirklich ein Wert vorliegt)
   if (force || a.rivStatus !== 'manual') {
-    try { const rv = await fetchRiver(a.lat, a.lon); if (rv.value != null) { a.river = num(rv.value, 1); a.rivStatus = 'live'; a.rivTs = rv.ts; } else a.rivStatus = 'failed'; changed = true; }
+    try { const rv = await fetchRiver(a.lat, a.lon, wann); if (rv.value != null) { a.river = num(rv.value, 1); a.rivStatus = 'live'; a.rivTs = rv.ts; } else a.rivStatus = 'failed'; changed = true; }
     catch (e) { if (a.rivStatus !== 'manual') a.rivStatus = 'failed'; }
   }
   // Lawine
   if (force || a.avyStatus !== 'manual') {
     try {
-      const av = await fetchAvalanche(a.lat, a.lon);
+      const av = await fetchAvalanche(a.lat, a.lon, wann);
       a.avySrc = av.source; a.avyUrl = av.url; a.avyPrecise = av.precise; a.avyLink = av.link;
       if (av.na) { a.avyStatus = 'na'; a.avyLevel = null; a.avyRegion = null; }
       else if (av.level != null) { a.avyLevel = av.level; a.avyRegion = av.region; a.avyStatus = 'live'; }
-      else { a.avyStatus = 'failed'; } // Quelle erreichbar aber keine Stufe (Saison) → Fallback/Link
+      else { a.avyStatus = 'failed'; a.avyLevel = null; a.avyRegion = av.region; } // keine Stufe für den Tag (Saison) → Verweis zum Bulletin
       changed = true;
     } catch (e) { if (a.avyStatus !== 'manual') a.avyStatus = 'failed'; }
   }
@@ -571,7 +579,7 @@ async function enrichDraft() {
   if (!draft) return;
   if (enriching) { enrichQueued = true; return; }
   enriching = true;
-  try { await enrichObj(draft.auto, false); }
+  try { await enrichObj(draft.auto, false, draft.createdAt); }
   finally { enriching = false; renderAuto(); if (enrichQueued) { enrichQueued = false; enrichDraft(); } }
 }
 
@@ -616,11 +624,11 @@ function renderAuto() {
   else if (a.lat == null) { avHtml = '–'; avState = 'idle'; }
   else if (!isOnline()) { avHtml = '<small>nachzuladen</small>'; avState = 'pending'; }
   else { avHtml = '<small>manuell wählen</small>'; avState = 'manual'; }
-  let avSrc = avState === 'live' ? `${a.avySrc || ''}${a.avyRegion ? ' · ' + a.avyRegion : ''}${a.avyPrecise ? '' : ' · grob'}`
+  let avSrc = avState === 'live' ? `${a.avySrc || ''}${a.avyRegion ? ' · ' + a.avyRegion : ''}${a.avyPrecise ? '' : GROB}`
     : (avState === 'manual' && a.avyLevel ? 'manuell' : (a.avySrc || ''));
   setTile('auto-ava','ava-state','ava-val','ava-src', avState, avHtml, avSrc);
-  if (a.avyLink && avState !== 'live' && avState !== 'idle')
-    $('ava-src').innerHTML = `${a.avySrc ? escHtml(a.avySrc) + ' · ' : ''}<a href="${a.avyLink.url}" target="_blank" rel="noopener">Bulletin ↗</a>`;
+  if (a.avyLink && avState !== 'idle')
+    $('ava-src').innerHTML = `${avSrc ? escHtml(avSrc) + ' · ' : ''}<a href="${a.avyLink.url}" target="_blank" rel="noopener">Bulletin ↗</a>`;
   // Abfluss
   setTile('auto-riv','riv-state','riv-val','riv-src', a.rivStatus, a.river != null ? `${de(a.river)} <small>m³/s</small>` : '–', a.rivStatus === 'live' ? 'Open-Meteo Flood (GloFAS)' : '');
   if (autoEdit) renderAutoEditor();
@@ -650,7 +658,7 @@ function renderAutoEditor() {
   box.querySelectorAll('input[data-k]').forEach(inp => inp.onchange = () => {
     const f = EDIT_FIELDS.find(x => x.k === inp.dataset.k);
     a[f.k] = inp.value === '' ? null : parseFloat(inp.value);
-    if (f.loc) { a.locSource = 'manuell'; a.locTs = nowISO(); locationManual = true; if (a.lat != null && a.lon != null) { ensureMarker(a.lat, a.lon); map.panTo([a.lat, a.lon]); } }
+    if (f.loc) { a.locSource = 'manuell'; a.locTs = nowISO(); locationManual = true; if (a.lat != null && a.lon != null) { ensureMarker(a.lat, a.lon); map.panTo([a.lat, a.lon]); enrichDraft(); } }
     else if (f.st) a[f.st] = 'manual';
     renderAuto();
   });
@@ -841,7 +849,7 @@ function detailRows(e) {
   const wetter = [a.wcode != null ? wmoText(a.wcode) : '', a.temp != null ? `${de(a.temp)} °C` : '', a.wind != null ? `Wind ${de(a.wind)}\u00A0km/h ${compass(a.windDir)}`.trim() : '', ...wetterRest(a)].filter(Boolean);
   if (wetter.length) add('Wetter', wetter.join(' · ') + (a.wxStatus === 'manual' ? ' · manuell' : (a.wxTs ? ' · Open-Meteo ' + fmtTime(a.wxTs) : '')));
   add('Nullgradgrenze', a.freezing != null ? de(a.freezing) + ' m' : null);
-  add('Lawinenstufe', a.avyLevel ? `${a.avyLevel} – ${AVY_LABEL[a.avyLevel]}${a.avyRegion ? ' (' + a.avyRegion + ')' : ''}${a.avyPrecise ? '' : ' · grob'}${a.avySrc && a.avyStatus !== 'manual' ? ' · ' + a.avySrc : ''}` : (a.avyStatus === 'na' ? 'kein Dienst' + (a.avySrc ? ' (' + a.avySrc + ')' : '') : null));
+  add('Lawinenstufe', a.avyLevel ? `${a.avyLevel} – ${AVY_LABEL[a.avyLevel]}${a.avyRegion ? ' (' + a.avyRegion + ')' : ''}${a.avyPrecise || a.avyStatus === 'manual' ? '' : GROB}${a.avySrc && a.avyStatus !== 'manual' ? ' · ' + a.avySrc : ''}` : (a.avyStatus === 'na' ? 'kein Dienst' + (a.avySrc ? ' (' + a.avySrc + ')' : '') : null));
   add('Abfluss (Modell)', a.river != null ? de(a.river) + ' m³/s' + (a.rivStatus === 'manual' ? ' · manuell' : ' · GloFAS') : null);
   const h = HZ[e.hazard];
   if (h) h.measures.forEach(m => { if (e.measures && e.measures[m[0]] != null && e.measures[m[0]] !== '') { const def = M[m[0]]; add(m[1] || def.label, e.measures[m[0]] + (def.unit ? ' ' + (m[2] || def.unit) : '')); } });
@@ -889,6 +897,7 @@ function closeLightbox() {
 function editEntry(e) {
   draft = JSON.parse(JSON.stringify({ ...e, photos: [] })); draft.photos = e.photos ? e.photos.map(p => ({ ...p })) : [];
   editingId = e.id; draft._regionTouched = true;
+  if (hatOrt(draft.auto)) { locationManual = true; draft.auto.werteOrt = draft.auto.werteOrt || [draft.auto.lat, draft.auto.lon]; } // sonst verschiebt das laufende GPS den alten Eintrag hierher
   loadFormFromDraft(); switchView('erfassen'); window.scrollTo(0, 0);
 }
 
@@ -900,7 +909,7 @@ function entryToRow(e) {
   const a = e.auto || {}, m = e.measures || {};
   return { id:e.id, createdAt:e.createdAt, hazard:(HZ[e.hazard] ? HZ[e.hazard].name : e.hazard), region:e.region, area:e.area,
     lat:a.lat, lon:a.lon, accuracy_m:a.accuracy, elevation_m:a.ele, temp_C:a.temp, wind_kmh:a.wind, gust_kmh:a.gust, windDir_deg:a.windDir,
-    precip_mm:a.precip, cloud_pct:a.cloud, weather:wmoText(a.wcode), freezing_m:a.freezing, avalanche_level:a.avyLevel, avalanche_region:a.avyRegion, river_m3s:a.river,
+    precip_mm:a.precip, cloud_pct:a.cloud, weather:wmoText(a.wcode), freezing_m:a.freezing, avalanche_level:a.avyLevel, avalanche_region:(a.avyRegion || '') + (a.avyLevel && !a.avyPrecise && a.avyStatus !== 'manual' ? ' (nicht ortsgenau)' : ''), river_m3s:a.river,
     volume_m3:m.volume, distance_m:m.distance, length_m:m.length, width_m:m.width, height_m:m.height, slope_deg:m.slope, snowDepth_cm:m.snowDepth, free:m.free,
     zone_ha:(e.zone && e.zone.length >= 3 ? polygonAreaHa(e.zone).toFixed(2) : ''),
     ampel:(ampelText(e) || ''), ampel_wert:(e.ampelValue != null ? e.ampelValue : ''), tags:(e.tags || []).join('|'), note:e.note, photos:(e.photos ? e.photos.length : 0) };
@@ -932,7 +941,7 @@ async function exportJson() {
 const zahl = v => (v == null || v === '' || typeof v === 'object' || !isFinite(v) ? null : Number(v));
 const text = v => (v == null || typeof v === 'object' ? '' : String(v));
 function saubererEintrag(e) {
-  const a = { ...blankAuto(), ...(e.auto || {}) };
+  const a = { ...blankAuto(), ...(e.auto || {}), werteOrt: null };
   ['lat','lon','accuracy','ele','temp','wind','gust','windDir','precip','cloud','wcode','freezing','river','avyLevel'].forEach(k => a[k] = zahl(a[k]));
   ['eleStatus','wxStatus','rivStatus','avyStatus'].forEach(k => { if (!['idle','live','pending','failed','manual','na'].includes(a[k])) a[k] = 'idle'; });
   a.avyLink = a.avyLink && /^https:\/\/[^"'<>\s]+$/.test(a.avyLink.url) ? { ...a.avyLink, url: a.avyLink.url, name: text(a.avyLink.name) } : null;
@@ -997,7 +1006,7 @@ async function syncPending() {
       const a = e.auto; if (!a || a.lat == null) continue;
       const need = keys.filter(k => a[k] === 'pending' || a[k] === 'failed');
       if (!need.length) continue;
-      await enrichObj(a, false);
+      await enrichObj(a, false, e.createdAt);
       if (need.some(k => a[k] === 'live')) { e.updatedAt = nowISO(); await dbPut(e); n++; }
     }
     if (n) { refreshList(); toast(`${n} Eintrag(e) mit Online-Werten ergänzt`); }
@@ -1014,7 +1023,7 @@ function bindUI() {
   $('btnZoneClear').onclick = clearZone;
   $('btnFitEntries').onclick = fitEntries;
   $('btnSaveTiles').onclick = saveTiles;
-  $('btnRefetch').onclick = async () => { if (!isOnline()) { toast('Offline – Werte werden später nachgeladen', true); return; } toast('Lade Online-Werte …'); await enrichObj(draft.auto, true); renderAuto(); toast('Online-Werte aktualisiert'); };
+  $('btnRefetch').onclick = async () => { if (!isOnline()) { toast('Offline – Werte werden später nachgeladen', true); return; } toast('Lade Online-Werte …'); await enrichObj(draft.auto, true, draft.createdAt); renderAuto(); toast('Online-Werte aktualisiert'); };
   $('btnAutoEdit').onclick = () => { autoEdit = !autoEdit; $('autoEditor').hidden = !autoEdit; $('btnAutoEdit').setAttribute('aria-expanded', String(autoEdit)); if (autoEdit) { $('btnAutoEdit').innerHTML = ico('zu') + 'Schließen'; renderAutoEditor(); } else renderAuto(); };
   $('hazard').onchange = () => { draft.hazard = $('hazard').value; renderMeasures(); updateHazardPick(); };
   $('hazardPick').onclick = openHazardPicker;
